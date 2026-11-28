@@ -2,6 +2,7 @@
 
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 ## 2026-11-24 — LAN party browse, roster hello gate, auto-reconnect by leader_id
 
 Intent: Member picks a leader once from **주변 파티** (UDP browse). After that, reconnect uses the saved `leader_id` (last host first, then LAN resolve). Search alone never invites. `member_hello` is roster-gated before invites/party commands: not on roster → `hello_reject` + member join hold; MATCHED → `hello_ok` + current snapshot; CONFLICT keeps the existing dual-socket policy; game memory unknown does not invite. Leader announces `leader_id` / `session_id` / ready on LAN and on WS status. Socket drop still releases only that peer’s registration.
@@ -232,6 +233,24 @@ Result: `python -m pytest app/_06_party/tests/test_formation_march.py app/_06_pa
 =======
 =======
 =======
+=======
+## 2026-11-28 — Engine/analysis selective v41 (26.11.27.2001)
+
+Intent: Point the bot at LC.exe **26.11.27.2001** (registry v41) using `D:\11-27analysis` + `D:\11_27`, without a full tree overwrite.
+Shared: `registry/LC930_REGISTRY.txt` v41; corrected overlays (`ST_BLOCK`/`ST_*`/`STAT_*`, `INV_VEC 0x498`, `HSD_ADJ 0x198`, `PlayerBase`/`ItemEntityVtableRva`/`MapSubsystemVftRva=0x127DEC0`); settings mgr/player; `core/lcore.h` + `lparty.h`; party/partyhud/uimsg DLLs; rebuilt shop/attacks/contested/realtime_monitor/hotbar; `body_pose` fallbacks; `.cursor` map-id rule. Decision/login/move/combat/HP action code unchanged.
+Affects: memory readers only. Structure offsets (`MAP_ID 0x718`, INV/HSD/ST layouts) unchanged from v39; anchors/VFTs moved (`MGR=0x17583F0`).
+Consent: user (yes — selective update so project works with correct memory).
+Result: backup `Engine/analysis.bak_v39_*`. Package bugs from kit overlays fixed. `check_configs` expected PASS. Restart bot against 26.11.27.2001.
+
+## 2026-11-25 — Customer rerelease (analysis v39 + body_pose, same CEK)
+
+Intent: Ship updated `Engine/analysis` registry/DLLs and `body_pose.py` into pack-only portable without rotating CEK.
+Shared: `incremental_release` (build CPython) + MMB2 `analysis_text.pack` rebuild + `data.pack` carry-forward + `verify_stage5` + Stage4. Packaging harden: skip unreadable shippable/checksum files (Defender PUA on `signeddrv.sys`). Restored `signeddrv.sys` after Defender quarantine; added local Defender path exclusions for SignedDriver.
+Affects: customer portable packs / `.pyd`; no login/move/combat/HP decision edits.
+Consent: user approved plan (“yes”).
+Result: `build_id` `01c5bf06-…`, CEK `4d6dcda5-…`, analysis_text 36 files, `verify_stage5` OK, Stage4 OK (checksums include `signeddrv.sys`), portable `cryptography`/`rfc8785` OK, no plaintext analysis dll/csv.
+
+>>>>>>> origin/main
 ## 2026-11-25 — remaining v39 memory leftover sync (P0–P5)
 
 Intent: Finish memory-offset leftovers after the selective v39 overlay pass — attacks/contested player XY, shop/ItemEntity defaults, ghost absolute bases, fallback constants, map-id rule.
@@ -386,7 +405,6 @@ Consent: user (“Yes” to option B + handbook/docs for later releases).
 Docs: `Engine/crypto/LICENSE_HANDBOOK.md`, `OOB_ACTIVATION.md`, `Seller/README.txt`, `packaging/templates/CUSTOMER_README.txt`, `STAGE5_MMB2.md`.
 Result: implemented + unit tests for transient→Soft. Portable `.pyd` needs incremental release before next customer zip.
 
-<<<<<<< HEAD
 ## 2026-11-20 — Runtime TEMP / pack path wiring (data access only)
 
 Intent: Connect MMB2/legacy packs to `asset_store` + analysis TEMP materialize so pack-only builds can feed DLLs via absolute paths. No change to login, movement, combat, HP, or party *decision* code.
@@ -394,8 +412,6 @@ Shared: `session.asset_pack`, `session.analysis_temp`, `session.analysis_overlay
 Affects: customer pack materialization path, offsets/registry file location (TEMP vs plain analysis). MapId still MapSubsystem-only.
 Consent: user (Runtime TEMP / run_entry next; “로그인·이동·전투·HP·파티 로직 수정 금지”).
 Result: unit tests `Engine/crypto/tests` include TEMP/MMB2 mount/overlay (50 OK). Full in-game Pack-only / hunting baseline still pending Stage5+license artifacts.
-=======
-<<<<<<< HEAD
 ## 2026-11-21 — Spell cancel: key then left-click; drop heal-double recover
 
 Intent: Circle clear uses remembered skill key once, then a view **left**-click (right-click did not clear). Remove heal-key double recovery entirely.
@@ -423,9 +439,12 @@ Side effects: symptoms those consumer patches targeted (stale Setup key, ent chu
 Consent: user (restore 11-18 memory structure/spec; only extreme-needed edits; complete shop humanize on 11-18 main baseline; prior “error” fixes may not have been errors).
 Result: worktree restored vs `4e5913a` for memory paths; shop/humanize diff retained.
 
+<<<<<<< HEAD
 >>>>>>> origin
 =======
 <<<<<<< HEAD
+=======
+>>>>>>> origin/main
 ## 2026-11-20 — party bot chat: drop always-on-top, focus LC, longer IC handoff
 
 Intent: Standalone `enter_chat_cli_admin` typed `/초대` into LC, but the party bot logged `typed` with no game input. The bot UI kept always-on-top / foreground, and Interception handoff settle (0.1s) was too short.
@@ -442,7 +461,6 @@ Affects: party `/초대` / kick / leave chat lines and any `send_chat_line` mixe
 Consent: user (fix input; invite Korean; names may be EN/ZH/KO).
 Result: DLL rebuilt. Live re-type not confirmed in this turn.
 
-<<<<<<< HEAD
 ## 2026-11-19 — UIMessage via analysis DLL + close/relogin/resume
 
 Intent: Farm worker must detect connection vs operator-policy popups (KO/ZH body text) through the standard Engine/analysis LCAPI DLL path, not exe spawn. Policy → stop farm, close game, no autologin, warning. Disconnect → stop farm, close game, autologin, resume same map/time.
@@ -482,8 +500,6 @@ Shared: `GameFlow` boot_shake matching only (`_ANCHOR_FILES`, `_load_anchors`, `
 Affects: which PNG bank boot_shake searches (zh + ko). Match path: grayscale ROI, short scales, early-exit, per-grab cache.
 Consent: user (KO templates; do not split ko/zh for matching; scope is template matching only).
 Result: `boot_shake_security_ko.png` / `boot_shake_device_ko.png` added. Watch-path experiments reverted. Not run in game yet.
-=======
->>>>>>> origin/main
 ## 2026-11-19 — Unify: UI wants role → find on live hotbar only
 
 Intent: Operator UI chooses which skills/items to use; the 24-slot hotbar list is the only source of press location. No Setup box/key alone.
@@ -622,8 +638,6 @@ Shared: `open_shop_npc`, new `shop.npc_aim`, `MouseController.move_with_budget` 
 Affects: live shop/warehouse/teleporter NPC open when `executor.humanize`. Practice/`humanize=False` keeps legacy snap ring. `SHOP_RUN` blocks longer on open.
 Consent: user (curve ≥1s, fine repeats near NPC, non-metronomic timing; minimize side effects + document).
 Result: `Engine/shop/npc_aim.py`, `NPC_AIM.md`, humanize `SHOP_APPROACH_*` / `SHOP_FINE_*`, tests `shop/tests/test_npc_aim.py` (4 passed). Branch `modified_humanize_shop`.
->>>>>>> modified_humanize_shop
-=======
 ## 2026-11-20 — same-map guide: via offset then recompute shortest legs
 
 Intent: From a shortest guide, pick 1–2 arbitrary path points, move each onto a walkable tile within Chebyshev 1–2, then recompute shortest `start→via→goal` segments. The joined route need not be globally shortest. Sticky keeps that guide while walking. World-nav / combat `find_path` unchanged.
@@ -655,12 +669,15 @@ Shared: `find_path_random_shortest`, `list_shortest_paths`, `plan_travel_click`,
 Affects: same-map travel, farm search hops, loot approach guides that use `plan_body_click`, and world-nav walk *execution* hops that reuse same-map planning. Abstract portal/coarse routing unchanged.
 Consent: user (“이 알고리듬을 구현하라” — equal-length under 5, random pick, same-map only).
 Result: `Engine/app/_04_decision/tests/test_shortest_path_alternatives.py` (4 passed). Not run in game.
+<<<<<<< HEAD
 >>>>>>> navigation_random
 <<<<<<< HEAD
 >>>>>>> origin
 =======
 >>>>>>> origin/main
 >>>>>>> origin
+=======
+>>>>>>> origin/main
 
 ## 2026-11-18 — memory offsets updated to analysis_11_18 (v38)
 
@@ -726,7 +743,6 @@ Affects: party travel, search, and loot hops, including a hop that is already mo
 Consent: user ("수정하라" — while moving, the cursor keeps pressing team members).
 Result: `Engine/app/_04_decision/tests/test_party_click_ring.py`. Not run in game.
 
-<<<<<<< HEAD
 ## 2026-11-12 — a follow casts an in-range buff
 
 Intent: While the mage is catching up, a checked buff, cure, curse, or resurrect still casts when the member is within 9 tiles and the line is open. The usual remain clock applies. A heal under 80% still comes first. The mage does not leave the follow to walk to someone outside that range.
@@ -742,7 +758,6 @@ Shared: `cancel_spell_aim`, `_press_spell_aim_key`, `_right_click_spell_view`. T
 Affects: a mage party heal or buff whose aim circle stays up, and a mage attack whose spell circle is still up after a miss. Follow starts walking once the cursor is normal.
 Consent: user ("yes" after the no-Esc, one skill key, repeated view right-click plan).
 Result: `Engine/app/_05_action/tests/test_spell_aim_hold.py`. Not run in game.
-=======
 ## 2026-11-12 — a follow that does not start walks a different closer tile
 
 Intent: When a member's follow click is the same tile again and the body is still standing, the next click is a different tile closer to the leader, out to the same length already used for that distance (5 when the walk is 6 or more, 2 when it is closer). A click whose tile or client line steps on a living body is not used. When every closer line is blocked, the click steps sideways on the leader's half so the walk continues. The leader tile stays unclicked. If no other open tile exists, the open same tile is clicked again.
@@ -750,9 +765,7 @@ Shared: `plan_leader_hop`, `_fresh_leader_hop`, `_closing_hop_off_player` (`limi
 Affects: party member follow toward the leader. Solo travel and the leader's own clicks are unchanged.
 Consent: user (follow is the priority; the mouse-gate body set and the hunt confined scroll stay as they are).
 Result: `Engine/app/_06_party/tests/test_close_follow.py`. Not run in game.
->>>>>>> origin/main
 
-<<<<<<< HEAD
 ## 2026-11-12 — a far follow clicks five tiles, a near one clicks two
 
 Intent: A new follow click is up to 5 tiles when the live walk to the leader is 6 or more, and 2 tiles when it is 5 or fewer. The walk count, walls and fences included, is the one already measured every tick. A click that still aims at the leader and is more than one tile ahead is not clicked again; the distance keeps updating and chooses the length of the next click only. When the leader turns and that click no longer aims at him, it is replaced once at the length for the distance then. A 5-tile line closed by a wall is shortened by the existing path. The one-tile extend, and the fresh click while that extend failed, are not used on this hop: a 5-tile click would have been re-clicked every tick, because the extend stops at 3.
@@ -784,7 +797,6 @@ Shared: `party_loot_radius`, new `party_loot_walks` and `party_loot_walk_meter`,
 Affects: the responsible looter's pile choice, inside the party member tick.
 Consent: user ("룻팅을 담당한 파티봇의 룻팅범위를 walkable 거리로 12칸으로 설정하라").
 Result: `Engine/app/_06_party/tests/test_party_loot.py`. Not run in game.
-=======
 ## 2026-11-12 — a missing buff report keeps the cast clock
 
 Intent: A party buff recasts when its reported time is down to 10 seconds, or when three newer reports in a row omit it. One report that omits the buff keeps the cast clock while more than 10 seconds remain. Holy weapon, haste, and every other party buff share this clock.
@@ -800,7 +812,6 @@ Shared: `cancel_spell_aim` and the party-list heal and buff press. Travel and lo
 Affects: a mage party heal or buff whose aim circle stays up. The two-tile stand, the one-second follow retry, supply, and retreat are unchanged.
 Consent: user ("yes" after the leftover spell-circle plan).
 Result: `Engine/app/_05_action/tests/test_spell_aim_hold.py`, `test_party_list_press_hold.py`. Not run in game.
->>>>>>> origin/main
 
 ## 2026-11-12 — heal and buff wait for an open line
 
