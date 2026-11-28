@@ -1113,6 +1113,67 @@ def test_member_ahead_of_trail_slot_does_not_walk_backward():
     assert intent.action is ActionType.IDLE
 
 
+def test_leaving_travel_clears_the_shared_path() -> None:
+    """Farm/search after a walk must clear so members do not sit at_slot."""
+    share = MarchShare()
+    guide = [(i, 0) for i in range(8)]
+    assert (
+        share.update(
+            map_id=4,
+            here=(3, 0),
+            guide=guide,
+            traveling=True,
+            pace_idle=False,
+            cancel=False,
+        )
+        is not None
+    )
+    assert share.active is True
+    cleared = share.update(
+        map_id=4,
+        here=(3, 0),
+        guide=[],
+        traveling=False,
+        pace_idle=False,
+        cancel=False,
+    )
+    assert cleared is not None and cleared["clear"] is True
+    assert share.active is False
+
+
+def test_at_slot_releases_when_leader_left_the_seat(
+    monkeypatch, orders, march_world
+):
+    """Stale seat while the leader farms ahead → ordinary follow, not owns."""
+    tiles = [(10 + i, 10) for i in range(10)]
+    orders.formation_path = _path_body(tiles, rev=1, seq=1, cursor=3)
+    mgr = _member(monkeypatch, orders, tile=(12, 9))
+    state = SimpleNamespace(player=None, last_party=None, objects=[])
+    mgr.decide(state)
+    assert mgr.runtime.last_kind == "march"
+    slot = mgr.runtime.scratch.get("march_goal")
+    assert isinstance(slot, tuple)
+    # Body already on the seat; leader already searching far away.
+    far = (int(slot[0]) + 20, int(slot[1]))
+    released = mgr._build_march(
+        SimpleNamespace(x=int(slot[0]), y=int(slot[1])),
+        state,
+        mgr.config,
+        leader_tile=far,
+    )
+    assert released is None
+    assert mgr.runtime.scratch.get("march_rev") is None
+    # Leader still next to the seat: keep march ownership (wait).
+    near = (int(slot[0]) + 1, int(slot[1]))
+    kept = mgr._build_march(
+        SimpleNamespace(x=int(slot[0]), y=int(slot[1])),
+        state,
+        mgr.config,
+        leader_tile=near,
+    )
+    assert kept is not None and kept.owns is True
+
+
 def test_member_goal_drops_a_side_slot_behind_the_body(monkeypatch):
     tiles = [(10 + i, 10) for i in range(12)]
     path = _march(tiles, cursor=8)

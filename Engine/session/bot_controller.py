@@ -2746,15 +2746,13 @@ class BotController:
         rally_open = rally is not None and str(getattr(rally, "state", "") or "") == "done"
         if kind is not ActionType.TRAVELING or retreat or not rally_open:
             pace.reset()
-        # A pace idle keeps the path. An ordinary idle (loot / block / fight
-        # stand) also keeps an active path. Only retreat / closed rally clear.
+        # Pace idle (gap / fight hold while still TRAVELING) keeps the path.
+        # Farm/search/combat after the walk must clear it — otherwise members
+        # sit at_slot on a stale polyline until a late clear arrives.
         pace_idle = False
         gap = None
         followers = []
         moving = kind is ActionType.TRAVELING and not retreat and rally_open
-        holding_path = bool(
-            not moving and not retreat and rally_open and bool(getattr(march, "active", False))
-        )
         from app._06_party.sightings import book as sighting_book
 
         turret_on = getattr(self, "_leader_turret_on", None)
@@ -2878,7 +2876,7 @@ class BotController:
             here=here,
             guide=guide if moving or pace_idle else [],
             traveling=moving,
-            pace_idle=bool(pace_idle or holding_path),
+            pace_idle=bool(pace_idle),
             cancel=bool(retreat or not rally_open),
             clients=clients,
             terrain=terrain,

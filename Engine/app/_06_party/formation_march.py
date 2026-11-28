@@ -21,6 +21,9 @@ from .leader_pace import PACE_GAP_TILES
 from .tactics._grid import Tile, cheb, walkable
 
 PATH_TYPE = "formation_path"
+# Members use ordinary leader follow. Shared polyline march left them stuck
+# at_slot when the leader entered farm/search (path frames stop, clear is late).
+MEMBER_FOLLOW_FORMATION_PATH = False
 # Same number the chebyshev pace already uses. Not a measured recovery time.
 MARCH_GAP_TILES = int(PACE_GAP_TILES)
 # How far ahead of a still leader the side slot is placed, in path steps.
@@ -40,6 +43,8 @@ MARCH_ALLOWED_LAG = 2
 MARCH_TRAIL = 12
 # Steps of the shared path inspected for a one-tile passage.
 MARCH_NARROW_LOOK = 3
+# at_slot but leader this far from the seat → drop march, ordinary follow.
+AT_SLOT_RELEASE_TILES = 4
 
 _MAX_TILES = 32
 
@@ -459,11 +464,12 @@ class MarchShare:
     ) -> Optional[dict[str, Any]]:
         """A frame to broadcast, or None when nothing changed.
 
-        A pace idle or ordinary idle keeps an active path. Only ``cancel``
-        (retreat / closed rally) clears it. Extending the same polyline keeps
-        ``rev``. A future that leaves the polyline bumps ``rev``. ``clients``
-        is unused for resend: a replacement connection can keep the same
-        count, so only ``note_hello`` repeats the frame.
+        A pace idle while still traveling keeps an active path. Leaving the
+        walk (farm/search) must clear so members do not sit at_slot. Only
+        ``cancel`` (retreat / closed rally) also clears. Extending the same
+        polyline keeps ``rev``. A future that leaves the polyline bumps
+        ``rev``. ``clients`` is unused for resend: a replacement connection
+        can keep the same count, so only ``note_hello`` repeats the frame.
         """
         del clients
         if cancel or map_id is None or here is None:
@@ -1185,6 +1191,7 @@ __all__ = [
     "MARCH_ALLOWED_LAG",
     "MARCH_CLICK_TILES",
     "MARCH_GAP_TILES",
+    "AT_SLOT_RELEASE_TILES",
     "MARCH_LOOKAHEAD",
     "MARCH_REPLACE_AHEAD",
     "MARCH_WINDOW",

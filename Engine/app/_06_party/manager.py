@@ -1218,7 +1218,12 @@ class PartyMemberManager:
         if self._party_move_held():
             self._march_move = None
         else:
-            self._march_move = self._build_march(origin if origin_ok else None, game_state, cfg)
+            self._march_move = self._build_march(
+                origin if origin_ok else None,
+                game_state,
+                cfg,
+                leader_tile=leader_tile,
+            )
         combat_approach = False
         self.runtime.scratch.pop("combat_stand", None)
         if (
@@ -2452,7 +2457,14 @@ class PartyMemberManager:
         _log.info("make way from=%s hop=%s leader=%s", me, tile, leader)
         return _emit_follow_hop(origin, tile, leader, "make_way")
 
-    def _build_march(self, origin: Any, game_state: Any, cfg: PartyMemberConfig) -> Any:
+    def _build_march(
+        self,
+        origin: Any,
+        game_state: Any,
+        cfg: PartyMemberConfig,
+        *,
+        leader_tile: Any = None,
+    ) -> Any:
         """Shared-path click, or None when ordinary follow should run.
 
         A closed leader socket does not walk a path from the previous run.
@@ -2462,6 +2474,7 @@ class PartyMemberManager:
         """
         from .comms.orders import member_orders
         from .formation_march import (
+            AT_SLOT_RELEASE_TILES,
             MarchMove,
             accept_march,
             aim_index,
@@ -2476,6 +2489,15 @@ class PartyMemberManager:
         )
         from .intents import _emit_follow_hop, idle, plan_march_path_hop
         from .loot import stable_self_identity
+        from .tactics._grid import cheb
+
+        def _release_march() -> None:
+            self.runtime.follow_hop = None
+            self.runtime.follow_hop_at = 0.0
+            self.runtime.scratch.pop("march_rev", None)
+            self.runtime.scratch.pop("march_progress", None)
+            self.runtime.scratch.pop("march_seen", None)
+            self.runtime.scratch.pop("march_goal", None)
 
         if self._party_move_held():
             self._march_active = False
@@ -2493,12 +2515,7 @@ class PartyMemberManager:
         previous = self.runtime.scratch.get("march_rev")
         if path is None:
             if previous is not None:
-                self.runtime.follow_hop = None
-                self.runtime.follow_hop_at = 0.0
-                self.runtime.scratch.pop("march_rev", None)
-                self.runtime.scratch.pop("march_progress", None)
-                self.runtime.scratch.pop("march_seen", None)
-                self.runtime.scratch.pop("march_goal", None)
+                _release_march()
             return None
         self._march_active = True
         if previous != path.rev:
@@ -2581,6 +2598,29 @@ class PartyMemberManager:
             return MarchMove(open_slot, waited, goal, path.rev, "retry", owns=True)
         if kind in ("pace_wait", "door_wait") or goal is None:
             why = kind if kind in ("pace_wait", "door_wait") else "pace_wait"
+            # Standing on the seat while the leader already left (farm/search):
+            # drop owns so ordinary follow can catch up before a clear arrives.
+            if (
+                why == "pace_wait"
+                and isinstance(leader_tile, tuple)
+                and len(leader_tile) == 2
+                and cheb(
+                    (int(leader_tile[0]), int(leader_tile[1])),
+                    me,
+                )
+                > int(AT_SLOT_RELEASE_TILES)
+            ):
+                _release_march()
+                self._log_march(
+                    path,
+                    seat=seat,
+                    progress=progress,
+                    goal=None,
+                    hop=None,
+                    why="leader_left_slot",
+                    source="release",
+                )
+                return None
             self.runtime.follow_hop = None
             self.runtime.follow_hop_at = 0.0
             self.runtime.scratch.pop("march_goal", None)
@@ -2625,6 +2665,29 @@ class PartyMemberManager:
         _intent, _goal, detail, hop = plan
         detail = str(detail or "")
         if detail in ("at_slot", "at_approach"):
+            # Leader left the seat (farm/search after the walk): do not own
+            # march while waiting for a clear — ordinary follow resumes.
+            if (
+                isinstance(leader_tile, tuple)
+                and len(leader_tile) == 2
+                and isinstance(goal, tuple)
+                and cheb(
+                    (int(leader_tile[0]), int(leader_tile[1])),
+                    (int(goal[0]), int(goal[1])),
+                )
+                > int(AT_SLOT_RELEASE_TILES)
+            ):
+                _release_march()
+                self._log_march(
+                    path,
+                    seat=seat,
+                    progress=progress,
+                    goal=goal,
+                    hop=None,
+                    why="leader_left_slot",
+                    source="release",
+                )
+                return None
             self.runtime.follow_hop = None
             self.runtime.follow_hop_at = 0.0
             waited = (idle(detail), goal, detail, None)

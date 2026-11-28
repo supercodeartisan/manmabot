@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-28 — clear formation_path when walk ends; release stale at_slot
+
+Intent: Leader still sends the cleared polyline so members avoid complex free-A* through fences. After world_nav travel ends (farm/search), the path was held via `holding_path` with an empty guide, so no clear was published and members sat `at_slot` with `owns=1`. Stop holding the path across farm/search so `MarchShare` clears immediately. Belt: if the member is already `at_slot` and the leader is more than `AT_SLOT_RELEASE_TILES` from the seat, drop march and use ordinary follow.
+Shared: `BotController._leader_walk_party` (no `holding_path`), `PartyMemberManager._build_march` release, `AT_SLOT_RELEASE_TILES`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party formation march handoff into farm/search; corridor polyline during travel unchanged.
+Consent: user (`go` after keep path + clear/stale release plan).
+Result: `test_leaving_travel_clears_the_shared_path` + `test_at_slot_releases_when_leader_left_the_seat` + formation_march 29 passed (reconnect hello deselected). Not run in the Windows game.
+
 ## 2026-11-28 — leader wall-detour sticky hop + member no reverse march
 
 Intent: Leader looked like it stopped often because combat wall-detour A* re-planned every tick and oscillated (e.g. 666,1248 ↔ 666,1252). Keep the same detour hop until the body reaches or passes it. Member looked like it walked opposite the leader because trail-seat goals behind the body still emitted reverse hops; when the body is at or past the seat along the shared polyline, hold (`at_slot` / `pace_wait`) instead of walking back.
