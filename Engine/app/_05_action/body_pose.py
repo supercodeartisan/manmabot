@@ -3,7 +3,7 @@
 The action slot is read directly, the same walk ``fix/single-version`` uses.
 Standing is BreathAction (registry VFT_BREATHACT). A failed read is None, not standing.
 HP, MP, level, and exp come from dll/realtime_monitor.dll.
-Module defaults below match registry v39; overlay rebind overrides at runtime.
+Module defaults below match registry v41; overlay rebind overrides at runtime.
 """
 from __future__ import annotations
 
@@ -14,26 +14,26 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-BREATH_VFT = 0x122BDB8
-MOVE_VFTS = frozenset({0x122C050, 0x122C008})  # MovingAction, MovingBackAction
+BREATH_VFT = 0x12341C0
+MOVE_VFTS = frozenset({0x1234458, 0x1234410})  # MovingAction, MovingBackAction
 BODY = {
-    0x122BDB8: "stand",
-    0x122C050: "walk",
-    0x122C008: "walkback",
-    0x122BF68: "attack",
-    0x122BFB0: "actionbase",
-    0x122BC98: "turn",
-    0x122BE90: "spell",
-    0x122BED8: "death",
-    0x122BBC0: "death",
-    0x122BF20: "damaged",
-    0x122BE00: "damaged",
-    0x122BD70: "effect",
+    0x12341C0: "stand",
+    0x1234458: "walk",
+    0x1234410: "walkback",
+    0x1234178: "attack",
+    0x12343B8: "actionbase",
+    0x1234298: "turn",
+    0x12340A0: "spell",
+    0x1234328: "death",
+    0x1234010: "death",
+    0x12340E8: "damaged",
+    0x1234130: "damaged",
+    0x1233FC8: "effect",
 }
 CMD = {
-    0x122C2E8: "move",
-    0x122C4A8: "attack",
-    0x122C320: "interact",
+    0x12346E8: "move",
+    0x12348A8: "attack",
+    0x1234720: "interact",
 }
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -174,9 +174,9 @@ def _module_base(pid: int) -> tuple[int, int]:
 # The walk/stand class numbers above are not enough: this chain is how the
 # body slot is found. A stale manager or MyPlayer id makes every read fail.
 _FIND = {
-    "MGR": 0x174C460,
-    "ACTOR_VFT": 0x1229E78,
-    "MY_PLAYER": 0x122CD20,
+    "MGR": 0x17583F0,
+    "ACTOR_VFT": 0x1232270,
+    "MY_PLAYER": 0x1235120,
 }
 _find_ready = False
 
@@ -483,15 +483,15 @@ def body_is_standing() -> bool | None:
 
 # HUD block + encoded status. char_offsets.txt overrides these defaults.
 _HUD = {
-    "ST_BLOCK": 0x174C310,
+    "ST_BLOCK": 0x17582A0,
     "ST_HP": 0xC,
     "ST_MAXHP": 0x10,
     "ST_MP": 0x14,
     "ST_MAXMP": 0x18,
-    "MGR": 0x174C460,
-    "CD_VFT": 0x12308D8,
+    "MGR": 0x17583F0,
+    "CD_VFT": 0x1238C90,
     "CD_OFF": 0x498,
-    "VFT_STATUS": 0x12308A8,
+    "VFT_STATUS": 0x1238D10,
     "K_XOR": 0x2F8B1064,
     "K_MUL": 0x7F4A7C15,
     "HOLDER_OFF": 0xD0,
@@ -506,7 +506,7 @@ _HUD = {
 _hud_ready = False
 _status_addr = 0
 _status_checked = 0.0
-_EXP_RVA = 0x16604C8
+_EXP_RVA = 0x16A9B18
 _exp_ready = False
 _ANALYSIS = Path(__file__).resolve().parents[2] / "analysis"
 

@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-28 — Engine/analysis selective v41 (26.11.27.2001)
+
+Intent: Point the bot at LC.exe **26.11.27.2001** (registry v41) using `D:\11-27analysis` + `D:\11_27`, without a full tree overwrite.
+Shared: `registry/LC930_REGISTRY.txt` v41; corrected overlays (`ST_BLOCK`/`ST_*`/`STAT_*`, `INV_VEC 0x498`, `HSD_ADJ 0x198`, `PlayerBase`/`ItemEntityVtableRva`/`MapSubsystemVftRva=0x127DEC0`); settings mgr/player; `core/lcore.h` + `lparty.h`; party/partyhud/uimsg DLLs; rebuilt shop/attacks/contested/realtime_monitor/hotbar; `body_pose` fallbacks; `.cursor` map-id rule. Decision/login/move/combat/HP action code unchanged.
+Affects: memory readers only. Structure offsets (`MAP_ID 0x718`, INV/HSD/ST layouts) unchanged from v39; anchors/VFTs moved (`MGR=0x17583F0`).
+Consent: user (yes — selective update so project works with correct memory).
+Result: backup `Engine/analysis.bak_v39_*`. Package bugs from kit overlays fixed. `check_configs` expected PASS. Restart bot against 26.11.27.2001.
+
 ## 2026-11-25 — remaining v39 memory leftover sync (P0–P5)
 
 Intent: Finish memory-offset leftovers after the selective v39 overlay pass — attacks/contested player XY, shop/ItemEntity defaults, ghost absolute bases, fallback constants, map-id rule.

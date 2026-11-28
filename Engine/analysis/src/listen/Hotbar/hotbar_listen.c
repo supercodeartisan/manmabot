@@ -29,9 +29,9 @@ static char g_offsetsPathBuf[MAX_PATH] = "skill_offsets.txt";
 
 #define LOG(fmt, ...) do { if (!g_dllMode) fprintf(stderr, fmt, ##__VA_ARGS__); } while (0)
 
-static uint32_t MGR = 0x174C460, HOLDER = 0xD0, SUB_BEG = 0x180, SUB_END = 0x188;
+static uint32_t MGR = 0x17583F0, HOLDER = 0xD0, SUB_BEG = 0x180, SUB_END = 0x188;
 /* HSD_VFT = map container at sub+0x18; HSD_VFT2 = outer HudSlotDataSubsystem. */
-static uint32_t HSD_IDX = 30, HSD_ADJ = 0x198, HSD_VFT = 0x1183010, HSD_VFT2 = 0x122E120;
+static uint32_t HSD_IDX = 30, HSD_ADJ = 0x198, HSD_VFT = 0x1183010, HSD_VFT2 = 0x12365B0;
 static uint32_t MAP_HEAD = 0x08, MAP_SIZE = 0x10;
 static uint32_t N_L = 0x00, N_PARENT = 0x08, N_R = 0x10, N_NIL = 0x19, N_KEY = 0x20, N_VAL = 0x28;
 static uint32_t V_TYPE = 0x08, V_RAW = 0x00, V_ID = 0xC0, V_CFG = 0x0C, V_T10 = 0x10;
