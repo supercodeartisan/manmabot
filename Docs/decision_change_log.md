@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-28 — leader wall-detour sticky hop + member no reverse march
+
+Intent: Leader looked like it stopped often because combat wall-detour A* re-planned every tick and oscillated (e.g. 666,1248 ↔ 666,1252). Keep the same detour hop until the body reaches or passes it. Member looked like it walked opposite the leader because trail-seat goals behind the body still emitted reverse hops; when the body is at or past the seat along the shared polyline, hold (`at_slot` / `pace_wait`) instead of walking back.
+Shared: `try_combat_wall_detour`, `plan_march_path_hop`, `member_goal`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: island combat wall detours; party formation march when the member overshoots the trail slot.
+Consent: user (`fix` both leader wall oscillation and member opposite walk).
+Result: new wall-detour sticky + member no-reverse march tests passed; formation_march 27 passed (reconnect hello case still fails independently). Not run in the Windows game.
+
 ## 2026-11-28 — party looter: party claim only + after-kill window
 
 Intent: Responsible/random looters were skipping the own/contrib gate, so they picked stranger `OTHER` piles whenever loot ran. They must take party-claimable drops only, and loot after a kill. Claim: always `FREE` / `MINE` / contrib (solo rule); `OTHER` only inside the post-kill window and within walk tiles of the leader. The loot window opens on local assist clear **or** leader AttackAction clear (separate edge), so a seat still assisting does not block the after-kill window.

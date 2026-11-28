@@ -1091,3 +1091,45 @@ def test_march_extends_hop_when_slot_is_ahead_while_moving(
     assert extended.action is ActionType.TRAVELING
     hop = mgr.runtime.follow_hop
     assert hop is not None and hop[1] == 10 and hop[0] > 10
+
+
+def test_member_ahead_of_trail_slot_does_not_walk_backward():
+    """Body past the seat along the line holds; no opposite hop."""
+    from app._06_party.intents import plan_march_path_hop
+
+    tiles = [(10 + i, 10) for i in range(12)]
+    path = _march(tiles, cursor=4)
+    # Seat projects behind the live cursor; body already past that index.
+    origin = SimpleNamespace(x=16, y=10)
+    intent, goal, detail, hop = plan_march_path_hop(
+        origin,
+        path,
+        (12, 9),
+        previous_progress=6,
+        previous_hop=None,
+    )
+    assert detail == "at_slot"
+    assert hop is None
+    assert intent.action is ActionType.IDLE
+
+
+def test_member_goal_drops_a_side_slot_behind_the_body(monkeypatch):
+    tiles = [(10 + i, 10) for i in range(12)]
+    path = _march(tiles, cursor=8)
+    monkeypatch.setattr(
+        "app._06_party.formation_march._side_slot",
+        lambda *_a, **_k: ("go", (12, 9)),
+    )
+    kind, goal = member_goal(
+        path,
+        seat=0,
+        followers=4,
+        me=(16, 10),
+        terrain=_Open(),
+        heading=(1, 0),
+        others=[],
+        previous_progress=6,
+        previous_goal=(12, 9),
+    )
+    assert kind == "pace_wait"
+    assert goal is None

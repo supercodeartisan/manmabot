@@ -1045,6 +1045,14 @@ def member_goal(
         return "fallback", None
     if tile == me:
         return "pace_wait", None
+    # Do not ask for a trail slot behind the body — that walks opposite the leader.
+    tile_full = full_progress(path, tile, progress)
+    if (
+        progress is not None
+        and tile_full is not None
+        and int(tile_full) < int(progress)
+    ):
+        return "pace_wait", None
     return "go", tile
 
 

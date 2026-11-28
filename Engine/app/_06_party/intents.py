@@ -821,6 +821,19 @@ def plan_march_path_hop(
     slot = (int(goal[0]), int(goal[1]))
     if me == slot:
         return idle("at_slot"), slot, "at_slot", None
+    # Past the seat along the shared line: hold. Walking back to a trail
+    # slot looks like going opposite the leader. Equal index may still need
+    # a lateral step onto the side seat.
+    from .formation_march import full_progress
+
+    me_full = full_progress(path, me, previous_progress)
+    slot_full = full_progress(path, slot, me_full)
+    if (
+        me_full is not None
+        and slot_full is not None
+        and int(me_full) > int(slot_full)
+    ):
+        return idle("at_slot"), slot, "at_slot", None
     hop = march_path_hop_tile(
         path,
         me,

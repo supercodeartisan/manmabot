@@ -91,6 +91,10 @@ def _player_tile(blackboard: "Blackboard") -> tuple[int, int]:
     return (int(blackboard.world_origin.x), int(blackboard.world_origin.y))
 
 
+def _tile_cheb(a: tuple[int, int], b: tuple[int, int]) -> int:
+    return max(abs(int(a[0]) - int(b[0])), abs(int(a[1]) - int(b[1])))
+
+
 def _tried_set(blackboard: "Blackboard") -> set[tuple[int, int]]:
     raw = blackboard.scratch.get(SCRATCH_TRIED) or []
     return {tuple(item) for item in raw}  # type: ignore[arg-type]
@@ -940,6 +944,7 @@ def try_combat_blocked_unstick(
 
 SCRATCH_WALL_DETOUR_TRIED = "combat_wall_detour_tried"
 SCRATCH_WALL_DETOUR_TID = "combat_wall_detour_tid"
+SCRATCH_WALL_DETOUR_HOP = "combat_wall_detour_hop"
 
 
 def try_combat_wall_detour(
@@ -950,6 +955,9 @@ def try_combat_wall_detour(
 
     Island only. Dungeons never detour — caller should give up or pick another
     LOS target. Does not give up itself; caller may fall through to unstick.
+
+    Reuses the same A* hop until the body reaches or passes it so tick-to-tick
+    replans do not oscillate (e.g. 666,1248 ↔ 666,1252).
     """
     from app.bot_log import get_logger
     from app._04_decision.combat_query import (
@@ -978,6 +986,7 @@ def try_combat_wall_detour(
     if int(blackboard.scratch.get(SCRATCH_WALL_DETOUR_TID) or -1) != int(tid):
         blackboard.scratch[SCRATCH_WALL_DETOUR_TID] = int(tid)
         blackboard.scratch[SCRATCH_WALL_DETOUR_TRIED] = []
+        blackboard.scratch.pop(SCRATCH_WALL_DETOUR_HOP, None)
 
     player = _player_tile(blackboard)
     terrain = get_terrain_map()
@@ -996,12 +1005,40 @@ def try_combat_wall_detour(
             if stand is not None:
                 break
     if stand is not None and terrain is not None:
+        kept = blackboard.scratch.get(SCRATCH_WALL_DETOUR_HOP)
+        if (
+            player is not None
+            and isinstance(kept, (list, tuple))
+            and len(kept) == 2
+        ):
+            hop = (int(kept[0]), int(kept[1]))
+            # Still useful while the hop is closer to the stand than we are.
+            if hop != player and _tile_cheb(hop, stand) < _tile_cheb(player, stand):
+                dest = unstick_click_dest(hop, origin)
+                log.info(
+                    "wall/fence LOS blocked id=%s — keep A* detour hop %s",
+                    tid,
+                    hop,
+                )
+                blackboard.current_goal = "combat"
+                blackboard.emit(
+                    ActionType.SEARCHING,
+                    destination=dest,
+                    target_id=int(tid),
+                    priority=0.55,
+                    reason="wall detour A*",
+                    mid_act=False,
+                )
+                return True
+            blackboard.scratch.pop(SCRATCH_WALL_DETOUR_HOP, None)
         content, _path, waypoint = plan_travel_click(terrain, origin, stand)
         if content is not None and waypoint is not None:
+            hop = (int(waypoint[0]), int(waypoint[1]))
+            blackboard.scratch[SCRATCH_WALL_DETOUR_HOP] = list(hop)
             log.info(
                 "wall/fence LOS blocked id=%s — A* detour hop to %s",
                 tid,
-                waypoint,
+                hop,
             )
             blackboard.current_goal = "combat"
             blackboard.emit(
