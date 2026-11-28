@@ -103,64 +103,64 @@ static int lc_attach(void)
 }
 
 /* ── 2. constants (vft RVAs refreshed 2026-10-07 via RTTI; live-verified) ── */
-#define VFT_SELF       0x122CD20u
-#define VFT_PLAYER       0x122CD58u
-#define VFT_MONSTER       0x122CC10u
-#define VFT_SUMMON       0x122D1B8u
-#define VFT_ITEM       0x122CB68u
-#define VFT_NPC       0x122CB30u
-#define VFT_SEGPROP       0x122D0C0u
-#define VFT_ACTOR       0x1229148u
-#define VFT_PRES_B       0x122CA68u   /* TransformComponent (PRES_B)          */
-#define VFT_AC       0x122C1A0u   /* ActionComponent                      */
+#define VFT_SELF       0x1235120u
+#define VFT_PLAYER       0x1235158u
+#define VFT_MONSTER       0x1235010u
+#define VFT_SUMMON       0x12355C0u
+#define VFT_ITEM       0x1234F68u
+#define VFT_NPC       0x1234F30u
+#define VFT_SEGPROP       0x12354C0u
+#define VFT_ACTOR       0x1231568u
+#define VFT_PRES_B       0x1234E68u   /* TransformComponent (PRES_B)          */
+#define VFT_AC       0x12345A0u   /* ActionComponent                      */
 /* ActionComponent state fields (RESULTS_T2 sec14 / 9.30 entity.c isDead) */
 #define AC_DEAD_OFF   0x49u        /* byte  : 1 = dead/corpse              */
 #define AC_DEAD_VAL   1
 #define AC_BAIT_OFF   0x40u        /* dword : 0x78 = bait(dormant, not shown) */
 #define AC_BAIT_VAL   0x78u
-#define VFT_ATTACKACT       0x122BF68u   /* AttackAction  +0x80 owner +0x88 target */
-#define VFT_DEATH       0x122BED8u
-#define VFT_DEADBODY       0x122BBC0u
-#define VFT_MOVINGACT       0x122C050u
-#define VFT_MOVINGBACK       0x122C008u
-#define VFT_ACTIONBASE       0x122BFB0u
-#define VFT_SPELLACT       0x122BE90u
-#define VFT_CHANGEDIR       0x122BC98u
-#define VFT_CMDMOVE       0x122C2E8u
-#define VFT_CMDATTACK       0x122C4A8u
-#define VFT_CMDINTERACT       0x122C320u
-#define VFT_BREATHACT       0x122BDB8u
-#define VFT_MAPSUBSYS  0x12759B8u   /* MapSubsystem   (registry v39)         */
-#define VFT_ACTORSUBS       0x1229E78u   /* ActorSubsystem (live-verified)        */
-#define VFT_BEHAVIORS       0x122E4E0u   /* BehaviorSubsystem                    */
+#define VFT_ATTACKACT       0x1234178u   /* AttackAction  +0x80 owner +0x88 target */
+#define VFT_DEATH       0x1234328u
+#define VFT_DEADBODY       0x1234010u
+#define VFT_MOVINGACT       0x1234458u
+#define VFT_MOVINGBACK       0x1234410u
+#define VFT_ACTIONBASE       0x12343B8u
+#define VFT_SPELLACT       0x12340A0u
+#define VFT_CHANGEDIR       0x1234298u
+#define VFT_CMDMOVE       0x12346E8u
+#define VFT_CMDATTACK       0x12348A8u
+#define VFT_CMDINTERACT       0x1234720u
+#define VFT_BREATHACT       0x12341C0u
+#define VFT_MAPSUBSYS  0x127DEC0u   /* MapSubsystem   (registry v41)         */
+#define VFT_ACTORSUBS       0x1232270u   /* ActorSubsystem (live-verified)        */
+#define VFT_BEHAVIORS       0x1236710u   /* BehaviorSubsystem                    */
 #define VFT_CTLCOMP   0x11C1828u   /* ActorControllerComponent             */
-#define VFT_SHIP       0x122D018u   /* Ship   (RTTI-indexed, +0x30)          */
+#define VFT_SHIP       0x12353A8u   /* Ship   (RTTI-indexed, +0x30)          */
 
 /* ---- subsystems resolved OFFLINE by class-name lookup (delta_930.py) ----
  * These sit in the sub[64] array and are found by lc_subsGet(vft).  They are
  * RTTI-indexed in the 9.30 build (62 subsystems total), so the deltas below
  * are exact and were NOT guessed.  Regenerate on the next build with
  * T3_maps/delta_930.py -- game access is not required.                */
-#define VFT_CHARDATA       0x12308D8u   /* CharacterDataSubsystem sub[12]  (+0xA0) */
-#define VFT_INVENTORY       0x1274318u   /* InventorySubsystem   sub[26]  (-0x370) */
-#define VFT_HUDSLOT       0x122E120u   /* HudSlotDataSubsystem sub[30]  (+0x78)  */
-#define VFT_ITEMENT   0x1273B80u   /* ItemEntity / ITEM_VFT (registry v39)    */
-#define VFT_SHOP       0x1277740u   /* ShopSubsystem             sub[36] (+0x88)  */
-#define VFT_PLAYERSHOP       0x12773A8u  /* PlayerShopSubsystem               (+0x? ) */
-#define VFT_BUYITEM   0x1287F28u   /* BuyListItem = BUYLISTITEM_VFT (v39)     */
-#define VFT_SELLITEM  0x1287F90u   /* SellListItem = SELLLISTITEM_VFT (v39)   */
-#define VFT_EQUIPINFO       0x1273A20u   /* EquipmentInfoSubsystem  (UI foothold)   */
-#define VFT_DUNGEON       0x1273108u   /* DungeonSubsystem   (portal/dungeon)     */
-#define VFT_SPELL       0x12789C8u   /* SpellSubsystem                            */
-#define VFT_STORAGE       0x1278CC0u   /* StorageSubsystem                           */
-#define VFT_BUFF       0x1268A20u   /* BuffSubsystem                              */
-#define VFT_MAIL       0x122E430u   /* MailSubsystem                              */
-#define VFT_CAMERA       0x1236D50u   /* CameraSubsystem                            */
-#define VFT_INPUT       0x122E090u   /* InputSubsystem                             */
-#define VFT_GAMESTATE       0x122E210u   /* GameStateSubsystem                         */
-#define VFT_NETWORK       0x1246040u   /* NetworkSubsystem                           */
-#define VFT_CHAT       0x1269220u   /* ChatSubsystem                              */
-#define VFT_PORTALACT       0x1234908u   /* PortalInteraction (portal track)           */
+#define VFT_CHARDATA       0x1238C90u   /* CharacterDataSubsystem sub[12]  (+0xA0) */
+#define VFT_INVENTORY       0x127CA28u   /* InventorySubsystem   sub[26]  (-0x370) */
+#define VFT_HUDSLOT       0x12365B0u   /* HudSlotDataSubsystem sub[30]  (+0x78)  */
+#define VFT_ITEMENT   0x127C2F0u   /* ItemEntity / ITEM_VFT (registry v41)    */
+#define VFT_SHOP       0x127FE08u   /* ShopSubsystem             sub[36] (+0x88)  */
+#define VFT_PLAYERSHOP       0x127FAC8u  /* PlayerShopSubsystem               (+0x? ) */
+#define VFT_BUYITEM   0x1290640u   /* BuyListItem = BUYLISTITEM_VFT (v41)     */
+#define VFT_SELLITEM  0x12906A8u   /* SellListItem = SELLLISTITEM_VFT (v41)   */
+#define VFT_EQUIPINFO       0x127C1D0u   /* EquipmentInfoSubsystem  (UI foothold)   */
+#define VFT_DUNGEON       0x127B720u   /* DungeonSubsystem   (portal/dungeon)     */
+#define VFT_SPELL       0x1280F10u   /* SpellSubsystem                            */
+#define VFT_STORAGE       0x1281370u   /* StorageSubsystem                           */
+#define VFT_BUFF       0x12711B0u   /* BuffSubsystem                              */
+#define VFT_MAIL       0x1236660u   /* MailSubsystem                              */
+#define VFT_CAMERA       0x123F190u   /* CameraSubsystem                            */
+#define VFT_INPUT       0x12369E8u   /* InputSubsystem                             */
+#define VFT_GAMESTATE       0x1236B08u   /* GameStateSubsystem                         */
+#define VFT_NETWORK       0x124E7A8u   /* NetworkSubsystem                           */
+#define VFT_CHAT       0x1271A00u   /* ChatSubsystem                              */
+#define VFT_PORTALACT       0x123CDF0u   /* PortalInteraction (portal track)           */
 
 /* enttrack / etview geometry */
 #define LC_MGR    0x16BBAE0u
