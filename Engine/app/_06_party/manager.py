@@ -1519,6 +1519,12 @@ class PartyMemberManager:
             or outside_support
             or (bool(need_combat_step) and not combat_approach)
         )
+        # Any live close-in to an assist target yields the march for this tick.
+        # Shared-focus catch-up stays above; this also covers pick_assist /
+        # member_help so the path does not drag the body off the fight.
+        combat_close = bool(need_combat_step) and assist_obj is not None and (
+            not bool(getattr(cfg, "turret_farm", False))
+        )
         # Continue an in-flight WORLD_NAV follow/join until it finishes.
         # An open invite, or a party row that is not the policy leader, does not scroll.
         paused_rally = False
@@ -1614,6 +1620,10 @@ class PartyMemberManager:
                         previous_hop=self.runtime.follow_hop,
                         kind="combat_approach",
                         state=game_state,
+                        hop_age_s=self._follow_hop_age(),
+                        click_failed=bool(
+                            self.runtime.scratch.get("follow_click_failed")
+                        ),
                     )
                     self.runtime.last_kind = "combat_approach"
                 except Exception as exc:
@@ -1650,7 +1660,7 @@ class PartyMemberManager:
                 if make_way is not None:
                     field_plan = make_way
                     self.runtime.last_kind = "make_way"
-            fight_owns_tick = approach_tick or support_follow
+            fight_owns_tick = approach_tick or support_follow or combat_close
             if field_plan is None and (
                 march_owns
                 and self._march_move is not None
@@ -2597,6 +2607,8 @@ class PartyMemberManager:
             kind="march",
             leader_moved=False,
             state=game_state,
+            hop_age_s=self._follow_hop_age(),
+            click_failed=rejected,
         )
         _intent, _goal, detail, hop = plan
         detail = str(detail or "")
@@ -2616,15 +2628,21 @@ class PartyMemberManager:
             return MarchMove(False, waited, goal, path.rev, detail, owns=True)
         if detail == "follow_in_transit":
             why = "in_transit"
-        elif detail in ("no_path", "no_terrain"):
-            why = "retry" if detail == "no_terrain" else "no_path"
-            # Keep the last safe hop only when it still closes on this slot.
-            if why == "retry":
-                plan = (idle("retry"), goal, "retry", self.runtime.follow_hop)
+        elif detail in ("no_path", "no_terrain", "player_beside"):
+            # Keep a still-closing pending hop. Do not invent a leader click.
+            why = "retry" if detail in ("no_terrain", "player_beside") else "no_path"
+            kept = hop if isinstance(hop, tuple) else self.runtime.follow_hop
+            if kept is not None and follow_hop_still_closes(me, goal, kept):
+                plan = (idle(why), goal, why, kept)
+            else:
+                plan = (idle(why), goal, why, None)
         elif rejected:
             why = "click_rejected"
-        else:
+        elif isinstance(hop, tuple):
             why = "go"
+        else:
+            why = "retry"
+            plan = (idle("retry"), goal, "retry", None)
         if why == "go" and isinstance(hop, tuple):
             rows = [
                 (int(idx), seat_back(other))

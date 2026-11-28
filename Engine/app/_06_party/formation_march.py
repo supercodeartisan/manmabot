@@ -70,17 +70,21 @@ class MarchPath:
 class MarchMove:
     """What this member should do with the current path.
 
-    ``owns`` is true while this session and map still accept the shared path.
-    A missing click this tick does not clear that. ``plan`` is the click or
-    idle for this tick; it may be an idle retry while ``owns`` stays true.
-    Ordinary leader follow runs only when ``owns`` is false.
+    ``owns`` is true while this session and map still accept the shared path
+    as the walk *goal*. A missing click this tick does not clear that, and
+    a still-closing pending hop is kept so progress is not erased. ``plan``
+    is the click or idle for this tick; it may be an idle retry while
+    ``owns`` stays true. Ordinary leader follow runs only when ``owns`` is
+    false. Combat approach and a live close-in yield the march for that
+    tick without clearing the path.
 
     ``advance`` is the policy bit: the current slot is still open, so
     ``stop_tiles`` may not hold. It is not ``slot_dist``.
 
     ``reason`` tells the walk branch why this tick stopped:
     ``pace_wait`` and ``door_wait`` are normal holds, ``in_transit`` is a
-    click already out, ``retry`` / ``no_path`` keep the goal without a new
+    click already out (including standing grace after a real click),
+    ``retry`` / ``no_path`` / ``player_beside`` keep the goal without a new
     click, ``click_rejected`` drops that hop. ``go`` is a hop that already
     fits the arrival limit.
     """

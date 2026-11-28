@@ -833,15 +833,21 @@ def test_one_tick_hop_miss_keeps_the_march_goal_not_a_leader_hop(
     assert "leader" not in str(missed.reason)
     assert mgr.runtime.last_kind == "march"
     assert mgr.runtime.scratch.get("march_goal") == slot
+    # Miss keeps the pending click; it must not fall through to the leader.
+    assert mgr.runtime.follow_hop is not None and mgr.runtime.follow_hop[0] > 10
 
-    # Terrain returns: same shared path, same slot direction.
+    # Terrain returns: same shared path, same slot direction. Standing grace
+    # may hold the original click (in_transit) instead of clicking again.
     monkeypatch.setattr("app._04_decision.nav_config.get_terrain_map", lambda: _Open())
     recovered = mgr.decide(state)
-    assert recovered.action is ActionType.TRAVELING
     assert mgr.runtime.last_kind == "march"
-    assert "march" in str(recovered.reason)
+    assert "leader" not in str(recovered.reason)
     hop = mgr.runtime.follow_hop
     assert hop is not None and hop[0] > 10
+    assert recovered.action is ActionType.TRAVELING or (
+        recovered.action is ActionType.IDLE
+        and "in_transit" in str(mgr.runtime.last_reason)
+    )
 
 
 def test_leader_within_stop_tiles_still_marches_to_a_slot_ahead(
@@ -887,6 +893,32 @@ def test_in_transit_keeps_the_march_hop_without_a_new_click(
     monkeypatch.setattr(
         "app._06_party.intents._body_moving", lambda: True
     )
+    held = mgr.decide(state)
+    assert held.action is not ActionType.TRAVELING
+    assert mgr.runtime.last_kind == "march"
+    assert mgr.runtime.last_reason == "follow_in_transit"
+    assert mgr.runtime.follow_hop == pending
+    assert "leader" not in str(held.reason)
+
+
+def test_standing_grace_keeps_the_same_march_hop(
+    monkeypatch, orders, march_world
+):
+    """A real click is not replaced by an adjacent equal-cost tile while standing."""
+    import time
+
+    from app._02_state.enums import ActionType
+
+    tiles = [(10 + i, 10) for i in range(10)]
+    orders.formation_path = _path_body(tiles, rev=1, seq=1, cursor=0)
+    mgr = _member(monkeypatch, orders, tile=(10, 10))
+    state = SimpleNamespace(player=None, last_party=None, objects=[])
+    first = mgr.decide(state)
+    assert first.action is ActionType.TRAVELING
+    pending = mgr.runtime.follow_hop
+    assert isinstance(pending, tuple)
+    mgr.runtime.follow_hop_at = time.monotonic()
+    monkeypatch.setattr("app._06_party.intents._body_moving", lambda: False)
     held = mgr.decide(state)
     assert held.action is not ActionType.TRAVELING
     assert mgr.runtime.last_kind == "march"

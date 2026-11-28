@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-28 — march progress: sticky hop, keep miss hop, fight yields path
+
+Intent: Treat member march as progress ownership, not idle ownership. A real slot click that still closes is kept while the body is standing under `FOLLOW_HOP_START_S` so equal-cost tiles do not oscillate. `no_path` / `no_terrain` / `player_beside` keep a still-closing pending hop and the slot goal; they do not invent a leader-tile click. A live `need_combat_step` with an assist target yields the march for that tick (with approach / shared-focus catch-up) so the path does not drag the body off the fight. Foundation for shared party phase (loot/shop hold) — leader-alone advance and phase channel are not in this change.
+Shared: `plan_slot_hop`, `PartyMemberManager._build_march` / `decide` `fight_owns_tick`, `MarchMove` docs. Login, retreat, solo unstick, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: network party formation march and assist close-in vs march. Cleared-path follow and door/pace waits unchanged.
+Consent: user (`okay, let's update` after shared-phase plan; Step 1 march progress engine).
+Result: `test_formation_march` / `test_moving_fight` / `test_party_cycle` / `test_close_follow` passed (57; reconnect hello case deselected as unrelated). Standing-grace + hop-miss keep covered. Not run in the Windows game.
+
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD

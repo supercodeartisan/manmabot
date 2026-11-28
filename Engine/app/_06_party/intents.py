@@ -806,16 +806,25 @@ def plan_slot_hop(
     kind: str,
     leader_moved: bool = False,
     state: Any = None,
+    hop_age_s: Optional[float] = None,
+    click_failed: bool = False,
 ) -> tuple[Any, Optional[tuple[int, int]], str, Optional[tuple[int, int]]]:
     """Short hop toward an absolute formation tile. Does not aim at the leader.
 
     March hops may run past ``FOLLOW_CLICK_TILES``. Ordinary follow and stand
     seats stay on the short click so they cannot step onto the leader.
+
+    A pending hop that still closes on the slot is kept while the body is
+    standing and the click clock is under ``FOLLOW_HOP_START_S``. That stops
+    adjacent equal-cost tiles from oscillating every decide tick. After the
+    grace window, or when the hop no longer closes, a new click is planned.
+    A miss returns the previous hop when it still closes, so ownership does
+    not erase progress and fall through to a leader-tile click.
     """
     from app._04_decision.nav_config import get_terrain_map
     from app._04_decision.pathfinding import plan_travel_click
 
-    from .follow import STAND_ARRIVE_TILES
+    from .follow import STAND_ARRIVE_TILES, follow_hop_still_closes
     from .formation_march import MARCH_CLICK_TILES, MARCH_REPLACE_AHEAD
 
     ox, oy = int(origin.x), int(origin.y)
@@ -826,36 +835,63 @@ def plan_slot_hop(
         return idle("at_slot"), goal, "at_slot", None
     march = str(kind or "") == "march"
     hop_limit = int(MARCH_CLICK_TILES) if march else int(FOLLOW_CLICK_TILES)
-    # Same leader tile: keep a click that still aims at the slot.
-    # A leader step, a turn, or a hop that would pass the slot clicks now.
-    if hold_follow_click(
-        (ox, oy),
-        goal,
-        previous_hop,
-        body_moving=_body_moving(),
-        leader_moved=leader_moved,
+    moving = _body_moving()
+    # Same contract as plan_leader_hop: a real click that still closes is not
+    # replaced while the body has not started walking yet.
+    if (
+        leader_hop_pending((ox, oy), previous_hop, click_failed=click_failed)
+        and follow_hop_still_closes((ox, oy), goal, previous_hop)
     ):
-        extended = follow_extend_hop((ox, oy), previous_hop, goal, kind=kind)
-        if extended is not None and _follow_hop_clickable(origin, extended):
-            if _hop_on_player(state, origin, extended):
-                extended = _closing_hop_off_player(
-                    origin, goal, extended, state
-                )
-            if extended is None:
-                return idle("player_beside"), goal, "player_beside", None
-            return _emit_follow_hop(origin, extended, goal, kind)
-        # March: slot pulled ahead of the pending hop — replan, do not idle.
         assert previous_hop is not None
-        hop_left = max(
-            abs(int(previous_hop[0]) - ox), abs(int(previous_hop[1]) - oy)
-        )
-        if march and gap > hop_left + int(MARCH_REPLACE_AHEAD):
-            pass
-        else:
-            return idle("follow_in_transit"), goal, "follow_in_transit", previous_hop
+        if not moving:
+            if hop_age_s is not None and float(hop_age_s) < FOLLOW_HOP_START_S:
+                return (
+                    idle("follow_in_transit"),
+                    goal,
+                    "follow_in_transit",
+                    previous_hop,
+                )
+        elif hold_follow_click(
+            (ox, oy),
+            goal,
+            previous_hop,
+            body_moving=True,
+            leader_moved=leader_moved,
+        ):
+            extended = follow_extend_hop((ox, oy), previous_hop, goal, kind=kind)
+            if extended is not None and _follow_hop_clickable(origin, extended):
+                if _hop_on_player(state, origin, extended):
+                    extended = _closing_hop_off_player(
+                        origin, goal, extended, state, limit=hop_limit
+                    )
+                if extended is None:
+                    return (
+                        idle("player_beside"),
+                        goal,
+                        "player_beside",
+                        previous_hop,
+                    )
+                return _emit_follow_hop(origin, extended, goal, kind)
+            hop_left = max(
+                abs(int(previous_hop[0]) - ox), abs(int(previous_hop[1]) - oy)
+            )
+            # March: slot pulled ahead of the pending hop — replan, do not idle.
+            if not (march and gap > hop_left + int(MARCH_REPLACE_AHEAD)):
+                return (
+                    idle("follow_in_transit"),
+                    goal,
+                    "follow_in_transit",
+                    previous_hop,
+                )
     terrain = get_terrain_map()
     if terrain is None:
-        return idle("no_terrain"), goal, "no_terrain", None
+        kept = (
+            previous_hop
+            if previous_hop is not None
+            and follow_hop_still_closes((ox, oy), goal, previous_hop)
+            else None
+        )
+        return idle("no_terrain"), goal, "no_terrain", kept
     # March keeps one shortest path for the same start and goal. Other hops
     # still pick among equal-length guides.
     dest, _path, waypoint = plan_travel_click(
@@ -866,14 +902,26 @@ def plan_slot_hop(
         diverse=not march,
     )
     if dest is None:
-        return idle("no_path"), None, "no_path", None
+        kept = (
+            previous_hop
+            if previous_hop is not None
+            and follow_hop_still_closes((ox, oy), goal, previous_hop)
+            else None
+        )
+        return idle("no_path"), goal, "no_path", kept
     hop = waypoint if waypoint is not None else goal
     if _hop_on_player(state, origin, hop):
         hop = _closing_hop_off_player(
             origin, goal, hop, state, terrain, limit=hop_limit
         )
     if hop is None:
-        return idle("player_beside"), goal, "player_beside", None
+        kept = (
+            previous_hop
+            if previous_hop is not None
+            and follow_hop_still_closes((ox, oy), goal, previous_hop)
+            else None
+        )
+        return idle("player_beside"), goal, "player_beside", kept
     return _emit_follow_hop(origin, hop, goal, kind)
 
 
