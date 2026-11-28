@@ -11,6 +11,7 @@ from app._06_party.formation_march import (
     accept_march,
     clip_leader_hop,
     leader_path_gap,
+    march_path_hop_tile,
     member_goal,
     pace_aim,
     progress_index,
@@ -163,6 +164,33 @@ def test_open_field_decide_walks_toward_the_slot_before_the_leader_moves(
     assert hop is not None and hop[0] > 10
     # The march goal is not written into slot_dist, so catch-up stays off.
     assert mgr.runtime.scratch.get("catch_up") is False
+
+
+def test_march_path_hop_stays_on_the_leader_polyline_past_a_fence():
+    """A side-slot goal off the line still clicks a tile on the leader's path."""
+    # Leader walked a one-tile corridor; the formation slot is beside the exit.
+    tiles = [(i, 0) for i in range(10)]
+    path = _march(tiles, cursor=8)
+    # Body is on the line; goal is a side tile the free A* would take around.
+    hop = march_path_hop_tile(
+        path,
+        (2, 0),
+        (8, 2),
+        previous_progress=2,
+        max_hop=5,
+    )
+    assert hop is not None
+    assert hop[1] == 0
+    assert 3 <= hop[0] <= 8
+    # Off the line: first hop is onto the nearest path tile (forward on ties).
+    onto = march_path_hop_tile(
+        path,
+        (2, 2),
+        (8, 0),
+        previous_progress=None,
+        max_hop=5,
+    )
+    assert onto is not None and onto[1] == 0 and onto[0] >= 2
 
 
 def test_corner_heal_holds_the_front_then_restarts():
@@ -1041,9 +1069,8 @@ def test_no_path_tick_keeps_march_ownership_without_backward_leader_click(
 def test_march_extends_hop_when_slot_is_ahead_while_moving(
     monkeypatch, orders, march_world
 ):
-    """Error 3: moving with a short pending hop replans when the slot pulls away."""
+    """Error 3: off-line pending hop rejoins the leader polyline and steps on."""
     from app._02_state.enums import ActionType
-    from app._06_party.formation_march import MARCH_CLICK_TILES
 
     tiles = [(10 + i, 10) for i in range(14)]
     orders.formation_path = _path_body(tiles, rev=1, seq=1, cursor=8)
@@ -1053,30 +1080,14 @@ def test_march_extends_hop_when_slot_is_ahead_while_moving(
     assert first.action is ActionType.TRAVELING
     slot = mgr.runtime.scratch.get("march_goal")
     assert isinstance(slot, tuple) and slot[0] >= 16
-    # Short hop still in flight while the slot is far ahead.
+    # Short hop still in flight while the slot is far ahead — off the line.
     mgr.runtime.follow_hop = (12, 9)
     mgr.runtime.approach_goal = slot
     mgr.runtime.follow_hop_at = 0.0
 
-    seen = {}
-
-    def _click(terrain, origin, goal, max_hop=2, **_kwargs):
-        seen["max_hop"] = max_hop
-        ox, oy = int(origin.x), int(origin.y)
-        gx, gy = int(goal[0]), int(goal[1])
-        limit = max(1, int(max_hop))
-        dx = max(-limit, min(limit, gx - ox))
-        dy = max(-limit, min(limit, gy - oy))
-        hop = (ox + dx, oy + dy)
-        return hop, [hop], hop
-
-    monkeypatch.setattr("app._04_decision.pathfinding.plan_travel_click", _click)
     monkeypatch.setattr("app._06_party.intents._body_moving", lambda: True)
     extended = mgr.decide(state)
     assert mgr.runtime.last_kind == "march"
     assert extended.action is ActionType.TRAVELING
-    assert int(seen.get("max_hop", 0)) == int(MARCH_CLICK_TILES)
     hop = mgr.runtime.follow_hop
-    assert hop is not None
-    # Continuation past the short two-tile pending hop.
-    assert max(abs(hop[0] - 10), abs(hop[1] - 9)) > 2
+    assert hop is not None and hop[1] == 10 and hop[0] > 10

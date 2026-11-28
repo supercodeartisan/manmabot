@@ -21,13 +21,12 @@ if TYPE_CHECKING:
 
 
 def party_loot_ownership_filter(cfg: PartyMemberConfig) -> Optional[bool]:
-    """None = this member does not loot. False = no own/contrib gate.
+    """None = this member does not loot. False = party-claim seat. True = own only.
 
-    Leader policy only. Random ON → party drops, no ownership gate (False);
-    the closest non-leader, non-wizard member is chosen separately.
-    Random OFF + responsible → every party pile, including a colleague's
-    (False), out to the wide engage radius. The closest-member split is
-    not applied.
+    Leader policy only. Random ON → party-claim seat (False); the closest
+    non-leader, non-wizard member is chosen separately.
+    Random OFF + responsible → party-claim seat (False), wide walk radius.
+    Claim rules are ``party_loot_claim_allowed`` (not a raw own/contrib skip).
     Any other member → own piles only (True), inside the near radius.
 
     A shopkeeper who is also the loot seat uses that same rule. A shopkeeper
@@ -44,6 +43,67 @@ def party_loot_ownership_filter(cfg: PartyMemberConfig) -> Optional[bool]:
     if role in ("responsible", "self", "looter"):
         return False
     return True
+
+
+def party_loot_claim_allowed(
+    obj: Any,
+    *,
+    window_open: bool = False,
+    origin: Any = None,
+    leader_tile: Optional[tuple[int, int]] = None,
+    near_tiles: int = PARTY_LOOT_WALK_TILES,
+) -> bool:
+    """True when this pile is party-claimable for a responsible/random seat.
+
+    Always: solo claim (``FREE`` / ``contrib`` / missing fields).
+    Post-kill window only: ``OTHER`` piles within ``near_tiles`` of the
+    leader (party fight locus). Stranger ``OTHER`` far from the leader is
+    rejected even when the seat is otherwise allowed to loot.
+    """
+    from app._04_decision.ground_loot import loot_ownership_allowed
+
+    if loot_ownership_allowed(obj):
+        return True
+    if not window_open:
+        return False
+    own = str(getattr(obj, "loot_own", None) or "").strip().upper()
+    if own != "OTHER":
+        return False
+    if origin is None or leader_tile is None:
+        return False
+    try:
+        from app._04_decision.combat_query import object_absolute_tile
+
+        tile = object_absolute_tile(obj, origin)
+        pile = (int(tile[0]), int(tile[1]))
+        lead = (int(leader_tile[0]), int(leader_tile[1]))
+    except (TypeError, ValueError, AttributeError, IndexError):
+        return False
+    return _cheb(pile, lead) <= max(1, int(near_tiles))
+
+
+def party_loot_claim_filter(
+    *,
+    window_open: bool,
+    origin: Any = None,
+    leader_tile: Optional[tuple[int, int]] = None,
+    near_tiles: int = PARTY_LOOT_WALK_TILES,
+    base: Optional[Callable[[Any], bool]] = None,
+) -> Callable[[Any], bool]:
+    """Item predicate: party claim, then optional ``base`` (closest / supply)."""
+
+    def _ok(item: Any) -> bool:
+        if not party_loot_claim_allowed(
+            item,
+            window_open=window_open,
+            origin=origin,
+            leader_tile=leader_tile,
+            near_tiles=near_tiles,
+        ):
+            return False
+        return True if base is None else bool(base(item))
+
+    return _ok
 
 
 def party_loot_walks(cfg: PartyMemberConfig) -> bool:
@@ -162,17 +222,31 @@ def party_should_drop_loot(kind: str, *, allowed: bool) -> bool:
 PARTY_LOOT_WINDOW_S = 5.0
 
 
-def note_party_loot_window(scratch: Any, *, fighting: bool, now: float) -> None:
-    """Open the drop window once when party combat pressure ends.
+def note_party_loot_window(
+    scratch: Any,
+    *,
+    fighting: bool,
+    now: float,
+    leader_farming: Optional[bool] = None,
+) -> None:
+    """Open the drop window after a kill / when fight pressure ends.
 
-    ``fighting`` is local assist/approach **or** the leader still having a
-    target. A resumed fight does not reset an open window.
+    ``fighting`` is local assist/approach only. ``leader_farming`` is the
+    leader AttackAction edge: True→False opens the post-kill window even if
+    this seat is still assisting. A resumed fight does not reset an open
+    window.
     """
     if not isinstance(scratch, dict):
         return
     was = bool(scratch.get("_party_fight_loot"))
     scratch["_party_fight_loot"] = bool(fighting)
     if was and not fighting:
+        scratch["party_loot_until"] = float(now) + PARTY_LOOT_WINDOW_S
+    if leader_farming is None:
+        return
+    was_farm = bool(scratch.get("_party_leader_farming"))
+    scratch["_party_leader_farming"] = bool(leader_farming)
+    if was_farm and not leader_farming:
         scratch["party_loot_until"] = float(now) + PARTY_LOOT_WINDOW_S
 
 
@@ -531,14 +605,16 @@ def find_party_pickup_range_loot(
     if sticky_id is not None and int(sticky_id) not in skip:
         sticky = state.get_object(int(sticky_id))
         if sticky is not None and _item_in_pickup_range(state, sticky, origin):
-            if ownership_filter:
+            if item_ok is not None and not item_ok(sticky):
+                sticky = None
+            elif ownership_filter:
                 from app._04_decision.ground_loot import loot_ownership_allowed
 
                 if not loot_ownership_allowed(sticky):
                     sticky = None
                 else:
                     return sticky
-            else:
+            elif sticky is not None:
                 return sticky
 
     candidates = list_lootable(
@@ -638,6 +714,8 @@ def try_party_hold_loot(
         ):
             drop = True
         elif ownership_filter and not loot_ownership_allowed(sticky):
+            drop = True
+        elif item_ok is not None and not item_ok(sticky):
             drop = True
         elif distance(sticky) > int(max_tiles):
             drop = True
@@ -771,6 +849,8 @@ __all__ = [
     "clear_party_loot_sticky",
     "find_party_pickup_range_loot",
     "party_closest_looter_filter",
+    "party_loot_claim_allowed",
+    "party_loot_claim_filter",
     "party_loot_ownership_filter",
     "party_loot_radius",
     "party_loot_walk_meter",

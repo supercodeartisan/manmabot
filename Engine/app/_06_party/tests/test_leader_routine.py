@@ -803,9 +803,67 @@ def test_area_border_arrival_hunts_instead_of_walking_back() -> None:
         manager.prepare(object(), None)
         assert "party_area_border" not in board.scratch
         assert walked == []
+        # Inside set farm sticky; one tile out still hunts (no re-arm loop).
         _pose(369, 446)
         manager.prepare(object(), None)
-        assert walked == [1]
+        assert walked == []
+        assert farmed[-1] == 1
+        assert board.scratch.get("party_farm_sticky") is not None
+    finally:
+        nav_session.live_pose_from_state = real_pose
+
+
+def test_farm_sticky_keeps_hunting_just_outside_the_rect() -> None:
+    """Search/fence steps outside the farm do not re-arm party_schedule."""
+    from types import SimpleNamespace
+
+    from app._04_decision.world_nav import session as nav_session
+
+    decision = _Decision()
+    manager = PartyLeaderManager(decision)
+    manager.arm(
+        [
+            {
+                "map_id": "talking_island",
+                "areas": [
+                    {
+                        "name": "남쪽해안",
+                        "shape": "area",
+                        "x0": 370,
+                        "y0": 440,
+                        "x1": 380,
+                        "y1": 452,
+                    }
+                ],
+            }
+        ]
+    )
+    board = decision.blackboard
+    walked: list[int] = []
+    farmed: list[int] = []
+    manager._arm_travel = lambda *args, **kwargs: walked.append(1)  # type: ignore[method-assign]
+    manager._farm = lambda *args, **kwargs: farmed.append(1)  # type: ignore[method-assign]
+    manager._mount = lambda *args, **kwargs: None  # type: ignore[method-assign]
+    manager._on_row_map = lambda row, pose: True  # type: ignore[method-assign]
+    manager._nav_xy = lambda pack_id, pose: (int(pose.x), int(pose.y))  # type: ignore[method-assign]
+    real_pose = nav_session.live_pose_from_state
+
+    def _pose(x: int, y: int) -> None:
+        nav_session.live_pose_from_state = (
+            lambda state, fresh=False: SimpleNamespace(map_id=0, x=x, y=y)
+        )
+
+    try:
+        _pose(375, 446)
+        manager.prepare(object(), None)
+        assert farmed == [1]
+        assert walked == []
+        assert board.scratch.get("party_farm_sticky") is not None
+        # One tile outside the rect, still near the mark goal.
+        _pose(369, 446)
+        manager.prepare(object(), None)
+        assert walked == []
+        assert farmed == [1, 1]
     finally:
         nav_session.live_pose_from_state = real_pose
 

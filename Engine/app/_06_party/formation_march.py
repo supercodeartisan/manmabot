@@ -785,6 +785,69 @@ def path_tile(path: MarchPath, full: int) -> Optional[Tile]:
     return path.tiles[local]
 
 
+def nearest_path_index(path: MarchPath, me: Tile) -> Optional[int]:
+    """Full-path index of the polyline tile closest to ``me``, or None.
+
+    Equal distance prefers the higher index (toward the leader / cursor) so
+    a body beside the line joins ahead of the rear trail.
+    """
+    best: Optional[int] = None
+    best_key: Optional[tuple[int, int]] = None
+    for i, tile in enumerate(path.tiles):
+        d = cheb(me, tile)
+        key = (d, -int(i))
+        if best_key is None or key < best_key:
+            best_key = key
+            best = int(path.base) + int(i)
+    return best
+
+
+def march_path_hop_tile(
+    path: MarchPath,
+    me: Tile,
+    goal: Tile,
+    *,
+    previous_progress: Optional[int],
+    max_hop: int = MARCH_CLICK_TILES,
+) -> Optional[Tile]:
+    """Next click on the leader's polyline toward ``goal``.
+
+    Members walk the shared line through fences and walls. A side-slot goal
+    that is not on the line aims at the nearest path index to that slot, then
+    steps forward on the line — never a free A* around the obstacle.
+    """
+    if not path.tiles:
+        return None
+    progress = full_progress(path, me, previous_progress)
+    if progress is None:
+        progress = nearest_path_index(path, me)
+        if progress is None:
+            return None
+        on = path_tile(path, int(progress))
+        if on is not None and on != me:
+            # Get onto the leader's line first.
+            return on
+    # Side slots are off the line. full_progress with near=1 can snap them
+    # backward onto the body index and look like arrival — project instead.
+    goal_full = None
+    snapped = full_progress(path, goal, progress)
+    if snapped is not None:
+        on_goal = path_tile(path, int(snapped))
+        if on_goal is not None and on_goal == (int(goal[0]), int(goal[1])):
+            goal_full = int(snapped)
+    if goal_full is None:
+        goal_full = nearest_path_index(path, goal)
+    if goal_full is None:
+        return None
+    if int(goal_full) <= int(progress):
+        return None
+    step = min(int(progress) + max(1, int(max_hop)), int(goal_full))
+    hop = path_tile(path, step)
+    if hop is None or hop == me:
+        return None
+    return hop
+
+
 def choose_admission(
     tiles: Sequence[Tile],
     base: int,
@@ -1133,8 +1196,10 @@ __all__ = [
     "leader_path_gap",
     "line_gap",
     "march_message",
+    "march_path_hop_tile",
     "member_goal",
     "narrow_ahead",
+    "nearest_path_index",
     "note_heading",
     "observe_line",
     "pace_aim",

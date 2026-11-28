@@ -797,6 +797,101 @@ def plan_follow_unstick(
     return intent, (lx, ly), detail, best
 
 
+def plan_march_path_hop(
+    origin: Any,
+    path: Any,
+    goal: tuple[int, int],
+    *,
+    previous_progress: Optional[int],
+    previous_hop: Optional[tuple[int, int]],
+    hop_age_s: Optional[float] = None,
+    click_failed: bool = False,
+    state: Any = None,
+) -> tuple[Any, Optional[tuple[int, int]], str, Optional[tuple[int, int]]]:
+    """Click along the shared formation polyline toward ``goal``.
+
+    This is how members pass fences and walls the leader already cleared:
+    the hop is a tile on that line, not a free A* around the obstacle.
+    """
+    from .follow import follow_hop_still_closes
+    from .formation_march import MARCH_CLICK_TILES, march_path_hop_tile
+
+    ox, oy = int(origin.x), int(origin.y)
+    me = (ox, oy)
+    slot = (int(goal[0]), int(goal[1]))
+    if me == slot:
+        return idle("at_slot"), slot, "at_slot", None
+    hop = march_path_hop_tile(
+        path,
+        me,
+        slot,
+        previous_progress=previous_progress,
+        max_hop=int(MARCH_CLICK_TILES),
+    )
+    if hop is None:
+        return idle("at_slot"), slot, "at_slot", None
+    # Grace against the polyline hop, not the lateral slot — a side goal
+    # would fail follow_hop_still_closes every tick and re-click forever.
+    if (
+        leader_hop_pending(me, previous_hop, click_failed=click_failed)
+        and (
+            previous_hop == hop
+            or follow_hop_still_closes(me, hop, previous_hop)
+        )
+    ):
+        assert previous_hop is not None
+        if not _body_moving():
+            if hop_age_s is not None and float(hop_age_s) < FOLLOW_HOP_START_S:
+                return (
+                    idle("follow_in_transit"),
+                    slot,
+                    "follow_in_transit",
+                    previous_hop,
+                )
+        elif hold_follow_click(
+            me,
+            hop,
+            previous_hop,
+            body_moving=True,
+            leader_moved=False,
+        ):
+            return (
+                idle("follow_in_transit"),
+                slot,
+                "follow_in_transit",
+                previous_hop,
+            )
+    # Shorten along the line when a body blocks the far click.
+    if _hop_on_player(state, origin, hop):
+        progress = previous_progress
+        from .formation_march import full_progress, path_tile
+
+        here_full = full_progress(path, me, progress)
+        hop_full = full_progress(path, hop, here_full)
+        if here_full is not None and hop_full is not None:
+            alt = None
+            for full in range(int(here_full) + 1, int(hop_full) + 1):
+                tile = path_tile(path, full)
+                if tile is None or tile == me:
+                    continue
+                if _hop_on_player(state, origin, tile):
+                    continue
+                alt = tile
+                break
+            hop = alt
+        else:
+            hop = None
+    if hop is None:
+        kept = (
+            previous_hop
+            if previous_hop is not None
+            and follow_hop_still_closes(me, slot, previous_hop)
+            else None
+        )
+        return idle("player_beside"), slot, "player_beside", kept
+    return _emit_follow_hop(origin, hop, slot, "march")
+
+
 def plan_slot_hop(
     origin: Any,
     slot: tuple[int, int],

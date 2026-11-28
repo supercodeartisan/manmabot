@@ -1375,18 +1375,29 @@ class PartyMemberManager:
             if self._nav_blackboard is not None
             else None
         )
-        # Local fight or leader still on a target. When that pressure drops,
-        # open the post-fight window even if this seat never assisted.
+        # Local assist clear, or leader AttackAction clear (after kill), opens
+        # the post-fight window. Leader farming is a separate edge so a seat
+        # still assisting does not block the kill window.
         loot_now = time.monotonic()
         note_party_loot_window(
             loot_scratch,
-            fighting=bool(fighting_now or view.farming),
+            fighting=bool(fighting_now),
+            leader_farming=bool(view.farming),
             now=loot_now,
         )
         designated_loot = party_designated_keeps_loot(
             cfg, loot_scratch, fighting=fighting_now, now=loot_now
         )
         window_open = party_loot_window_open(loot_scratch, loot_now)
+        if loot_own is False:
+            from .loot import party_loot_claim_filter
+
+            loot_item_ok = party_loot_claim_filter(
+                window_open=window_open,
+                origin=origin if origin_ok else None,
+                leader_tile=view.tile,
+                base=loot_item_ok,
+            )
         can_loot_now = party_can_loot_now(
             loot_own=loot_own,
             designated_loot=designated_loot,
@@ -2463,7 +2474,7 @@ class PartyMemberManager:
             path_tile,
             seat_back,
         )
-        from .intents import _emit_follow_hop, idle, plan_slot_hop
+        from .intents import _emit_follow_hop, idle, plan_march_path_hop
         from .loot import stable_self_identity
 
         if self._party_move_held():
@@ -2599,16 +2610,17 @@ class PartyMemberManager:
         # Slot still open for policy: body is not on it yet. Direction alone
         # must not clear stop_tiles when the shared slot is several tiles away.
         open_slot = goal != me
-        plan = plan_slot_hop(
+        # Walk the leader's polyline (fences / walls already cleared on that
+        # line). Free A* to a side slot is how members took the wrong path.
+        plan = plan_march_path_hop(
             origin,
+            path,
             goal,
-            previous_goal=self.runtime.approach_goal,
+            previous_progress=self.runtime.scratch.get("march_progress"),
             previous_hop=self.runtime.follow_hop,
-            kind="march",
-            leader_moved=False,
-            state=game_state,
             hop_age_s=self._follow_hop_age(),
             click_failed=rejected,
+            state=game_state,
         )
         _intent, _goal, detail, hop = plan
         detail = str(detail or "")

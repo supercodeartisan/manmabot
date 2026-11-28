@@ -1,5 +1,21 @@
 # Decision change log
 
+## 2026-11-28 — party looter: party claim only + after-kill window
+
+Intent: Responsible/random looters were skipping the own/contrib gate, so they picked stranger `OTHER` piles whenever loot ran. They must take party-claimable drops only, and loot after a kill. Claim: always `FREE` / `MINE` / contrib (solo rule); `OTHER` only inside the post-kill window and within walk tiles of the leader. The loot window opens on local assist clear **or** leader AttackAction clear (separate edge), so a seat still assisting does not block the after-kill window.
+Shared: `party_loot_claim_allowed` / `party_loot_claim_filter`, `note_party_loot_window`, `PartyMemberManager.decide` loot gate. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party responsible/random ground loot and post-kill march yield. Own-only members and leader no-loot unchanged.
+Consent: user (`okay, go` after party-own + after-kill plan).
+Result: `test_party_loot` claim/window cases + designated loot window passed; walk-meter cases still need scipy. Not run in the Windows game.
+
+## 2026-11-28 — farm sticky + member walks leader polyline through fences
+
+Intent: Two party failures from the same hunt session. (1) Leader: after arriving at the farm mark, search/fence hops that step just outside the farm rect re-armed `party_schedule` world_nav back to the same endpoint, so the body turned in a pocket. Once a mark is hunted, keep farming while still within `_FARM_STICKY_LEAVE_TILES` of the mark goal; clear sticky only on schedule/mark advance or a real leave. (2) Member: march hops used free A* to a side slot, so around 울타리/담장 they took the wrong path and returned. March clicks now follow the leader's shared polyline (`plan_march_path_hop` / `march_path_hop_tile`) — get on the line, then step along it — matching the path the leader already cleared.
+Shared: `PartyLeaderManager` farm sticky, `march_path_hop_tile`, `plan_march_path_hop`, `PartyMemberManager._build_march`. Login, retreat, solo unstick algorithms, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party leader hunting after schedule arrival; member formation march through obstacles. Open-field clip/pace and passage single-file rules unchanged.
+Consent: user (farm loop + member must follow leader path through fences).
+Result: `test_formation_march` / `test_make_way_pace` / `test_leader_routine` passed (79; reconnect hello deselected). Not run in the Windows game.
+
 ## 2026-11-28 — narrow/building passage: full leader hop, no clip/pace/unstick-clear
 
 Intent: Clip and LeaderPace are open-field spacing only. While the leader still owes a one-tile or building passage (`door`/`exit` on the march frame, or `narrow_ahead` on the live guide), the leader keeps a full travel hop: no `clip_leader_hop`, no `LeaderPace` idle, and an `unstick` reason does not cancel the shared path. Members still use `door_wait` / admit. After `exit`, ordinary clip/pace resume. Same rule for inns, other buildings, and dungeon corridors — no place-specific list.

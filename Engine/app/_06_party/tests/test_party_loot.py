@@ -14,6 +14,7 @@ from app._06_party.loot import (
     PARTY_LOOT_WINDOW_S,
     note_party_loot_window,
     party_can_loot_now,
+    party_loot_claim_allowed,
     party_loot_ownership_filter,
     party_loot_radius,
     party_loot_walk_meter,
@@ -51,6 +52,41 @@ def test_responsible_loots_party_drops_not_only_own() -> None:
         random_loot=False, loot_role="responsible", farm_mode="solo"
     )
     assert party_loot_ownership_filter(cfg) is False
+
+
+def test_party_claim_rejects_stranger_other_outside_window() -> None:
+    origin = SimpleNamespace(x=10, y=10)
+    leader = (10, 10)
+    free = SimpleNamespace(loot_own="FREE", loot_contrib=0)
+    mine = SimpleNamespace(loot_own="MINE", loot_contrib=80)
+    other = SimpleNamespace(loot_own="OTHER", loot_contrib=0, tile=(12, 10))
+    assert party_loot_claim_allowed(free, window_open=False)
+    assert party_loot_claim_allowed(mine, window_open=False)
+    assert not party_loot_claim_allowed(
+        other, window_open=False, origin=origin, leader_tile=leader
+    )
+    assert not party_loot_claim_allowed(
+        other, window_open=True, origin=origin, leader_tile=(40, 40)
+    )
+
+
+def test_party_claim_allows_other_near_leader_after_kill() -> None:
+    origin = SimpleNamespace(x=10, y=10)
+    other = SimpleNamespace(loot_own="OTHER", loot_contrib=0)
+
+    def _tile(obj, _origin):
+        return (12, 10)
+
+    import app._04_decision.combat_query as cq
+
+    prev = cq.object_absolute_tile
+    cq.object_absolute_tile = _tile
+    try:
+        assert party_loot_claim_allowed(
+            other, window_open=True, origin=origin, leader_tile=(10, 10)
+        )
+    finally:
+        cq.object_absolute_tile = prev
 
 
 def test_other_members_loot_their_own_piles() -> None:
@@ -133,8 +169,8 @@ def test_loot_beats_follow_and_assist_drops_it() -> None:
 def test_leader_target_drop_opens_window_and_loot_beats_march_go() -> None:
     """Member need not have assisted: leader target clear arms the window."""
     scratch = {}
-    note_party_loot_window(scratch, fighting=True, now=0.0)  # leader on a target
-    note_party_loot_window(scratch, fighting=False, now=1.0)  # target dead
+    note_party_loot_window(scratch, fighting=True, now=0.0)  # local assist
+    note_party_loot_window(scratch, fighting=False, now=1.0)  # assist ends
     assert party_loot_window_open(scratch, 1.0)
     assert party_can_loot_now(
         loot_own=True,
@@ -163,6 +199,17 @@ def test_leader_target_drop_opens_window_and_loot_beats_march_go() -> None:
     assert not party_loot_window_open(scratch, 11.0 + PARTY_LOOT_WINDOW_S)
 
 
+def test_leader_kill_opens_window_while_member_still_assists() -> None:
+    scratch = {}
+    note_party_loot_window(
+        scratch, fighting=True, leader_farming=True, now=0.0
+    )
+    note_party_loot_window(
+        scratch, fighting=True, leader_farming=False, now=1.0
+    )
+    assert party_loot_window_open(scratch, 1.0)
+
+
 def test_leader_policy_does_not_carry_a_loot_priority() -> None:
     cfg = PartyMemberConfig(farm_mode="solo").merge_leader_policy(
         {
@@ -182,9 +229,13 @@ if __name__ == "__main__":
     test_leader_takes_no_pile()
     test_solo_pile_check_does_not_apply_the_leader_cap()
     test_responsible_loots_party_drops_not_only_own()
+    test_party_claim_rejects_stranger_other_outside_window()
+    test_party_claim_allows_other_near_leader_after_kill()
     test_other_members_loot_their_own_piles()
-    test_near_radius_is_shared_and_responsible_is_wider()
+    test_near_radius_is_shared_and_responsible_walks_twelve()
     test_random_loot_is_party_drops_without_an_ownership_gate()
     test_loot_beats_follow_and_assist_drops_it()
+    test_leader_target_drop_opens_window_and_loot_beats_march_go()
+    test_leader_kill_opens_window_while_member_still_assists()
     test_leader_policy_does_not_carry_a_loot_priority()
     print("OK")

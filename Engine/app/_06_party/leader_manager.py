@@ -134,6 +134,7 @@ class PartyLeaderManager:
             return
         if self._inside(row, pose):
             scratch.pop("party_area_border", None)
+            scratch["party_farm_sticky"] = self._farm_sticky_key(row)
             self._apply_place(row, pose)
             if self.hunt_mode == "turret":
                 self._hold_turret_routine(blackboard)
@@ -143,12 +144,14 @@ class PartyLeaderManager:
             if schedule.due(now) and schedule.advance():
                 self._mounted = None
                 self._set_place("moving")
+                scratch.pop("party_farm_sticky", None)
                 self._clear_travel(scratch)
                 self._release_turret_routine(blackboard)
                 self._arm_travel(blackboard, world, pose)
                 return
             if schedule.mark_due(now) and schedule.advance_mark():
                 self._set_place("moving")
+                scratch.pop("party_farm_sticky", None)
                 self._clear_travel(scratch)
                 self._release_turret_routine(blackboard)
                 self._arm_travel(blackboard, world, pose)
@@ -179,8 +182,18 @@ class PartyLeaderManager:
             schedule.note_mark(now, False)
             self._farm(blackboard)
             return
+        # Search / fence hops can step one tile outside the farm rect. Do not
+        # re-arm party_schedule back to the same mark — that is the farm loop.
+        if self._farm_sticky_holds(row, pose, scratch):
+            self._mount(blackboard, row)
+            schedule.note_inside(now, False)
+            schedule.note_mark(now, False)
+            self._clear_travel(scratch)
+            self._farm(blackboard)
+            return
         schedule.note_inside(now, False)
         schedule.note_mark(now, False)
+        scratch.pop("party_farm_sticky", None)
         self._arm_travel(blackboard, world, pose)
 
     def _rally_walk_pending(self, rally: Any, row: dict[str, Any], pose: Any) -> bool:
@@ -417,6 +430,44 @@ class PartyLeaderManager:
         if nav is None:
             return False
         return self.schedule.inside_current_nav(nav[0], nav[1])
+
+    # Outside the farm rect but still hunting this mark: keep farming.
+    # Larger than one search hop so fence detours do not re-arm the walk.
+    _FARM_STICKY_LEAVE_TILES = 20
+
+    def _farm_sticky_key(self, row: dict[str, Any]) -> tuple[str, int, int]:
+        return (
+            str(row.get("map_id") or ""),
+            int(self.schedule.index),
+            int(self.schedule.mark_index),
+        )
+
+    def _farm_sticky_holds(
+        self, row: dict[str, Any], pose: Any, scratch: dict
+    ) -> bool:
+        """True when this mark was already hunted and the body is still near it."""
+        key = scratch.get("party_farm_sticky")
+        if not isinstance(key, tuple) or key != self._farm_sticky_key(row):
+            return False
+        if not self._on_row_map(row, pose):
+            scratch.pop("party_farm_sticky", None)
+            return False
+        nav = self._nav_xy(str(row.get("map_id") or ""), pose)
+        if nav is None:
+            return False
+        if self.schedule.inside_current_nav(nav[0], nav[1]):
+            return True
+        goal = self.schedule.goal_nav()
+        if goal is None:
+            return False
+        try:
+            gap = max(abs(int(nav[0]) - int(goal[1])), abs(int(nav[1]) - int(goal[2])))
+        except (TypeError, ValueError, IndexError):
+            return False
+        if gap > int(self._FARM_STICKY_LEAVE_TILES):
+            scratch.pop("party_farm_sticky", None)
+            return False
+        return True
 
     def _on_row_map(self, row: dict[str, Any], pose: Any) -> bool:
         from app._04_decision.world_nav import pack_ids
