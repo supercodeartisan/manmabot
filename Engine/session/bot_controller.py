@@ -2668,11 +2668,14 @@ class BotController:
         """Leader travel with members: share the path, ask for room, pace the line.
 
         A guide with no click for 3 seconds sends ``make_way`` (once per 5 s).
-        While ``nav_path`` is set, the next click waits when a same-map member
-        is more than ``MARCH_GAP_TILES`` path steps behind. That wait keeps
-        the shared path. With no guide, the old 1-second hold and 2-second
-        free window still apply. Unstick, retreat, and the walk before the
-        start rally ends clear the path and are not paced.
+        On open ground, while ``nav_path`` is set, the next click waits when a
+        same-map member is more than ``MARCH_GAP_TILES`` path steps behind;
+        with no guide, the 1-second hold / 2-second free window still apply.
+        Inside a one-tile or building passage (``door``/``exit`` or
+        ``narrow_ahead``), the leader keeps a full hop: no ``clip_leader_hop``,
+        no ``LeaderPace`` idle, and an ``unstick`` reason does not clear the
+        shared path. Members still use ``door_wait`` / admit. Retreat and a
+        rally that is not done still clear the path.
         """
         from app._02_state.enums import ActionType
         from app._04_decision.player_mode import PlayerMode
@@ -2715,21 +2718,34 @@ class BotController:
             MARCH_GAP_TILES,
             MarchShare,
             clip_leader_hop,
+            leader_in_passage,
         )
 
         march = getattr(self, "_party_march", None)
         if not isinstance(march, MarchShare):
             march = self._party_march = MarchShare()
+        here = None if origin is None else (int(origin.x), int(origin.y))
+        terrain = None
+        try:
+            from app._04_decision.nav_config import get_terrain_map
+
+            terrain = get_terrain_map()
+        except Exception:
+            terrain = None
+        passage = leader_in_passage(
+            guide=guide, here=here, terrain=terrain, share=march
+        )
+        # Unstick clears the path only on open ground. Inside a passage the
+        # shared line must stay so admit / full hops can finish the exit.
         retreat = (
             origin is None
-            or "unstick" in reason
+            or ("unstick" in reason and not passage)
             or getattr(blackboard, "player_mode", None) is PlayerMode.RETREATING
         )
         rally = getattr(self, "_start_rally", None)
         rally_open = rally is not None and str(getattr(rally, "state", "") or "") == "done"
         if kind is not ActionType.TRAVELING or retreat or not rally_open:
             pace.reset()
-        here = None if origin is None else (int(origin.x), int(origin.y))
         # A pace idle keeps the path. An ordinary idle (loot / block / fight
         # stand) also keeps an active path. Only retreat / closed rally clear.
         pace_idle = False
@@ -2828,7 +2844,8 @@ class BotController:
                 self_name=_player_chat_name(world, snap),
                 omit_names=away,
             )
-            if not guide:
+            # Open ground only. A one-tile passage uses admit, not pace idle.
+            if not guide and not passage:
                 gap = pace_gap(here, followers)
                 limit = int(MARCH_GAP_TILES)
                 was = pace.holding
@@ -2856,13 +2873,6 @@ class BotController:
                 seat_tiles.append((int(follower[0]), int(follower[1])))
             else:
                 seat_tiles.append(None)
-        terrain = None
-        try:
-            from app._04_decision.nav_config import get_terrain_map
-
-            terrain = get_terrain_map()
-        except Exception:
-            terrain = None
         body = march.update(
             map_id=map_id,
             here=here,
@@ -2883,7 +2893,11 @@ class BotController:
                     f"Party: march rev={body.get('rev')} seq={body.get('seq')} "
                     f"tiles={len(body.get('tiles') or [])} sent to {sent}"
                 )
-        if moving and guide and here is not None and not pace_idle:
+        # Door/exit may appear on this update — re-read before clipping.
+        passage = leader_in_passage(
+            guide=guide, here=here, terrain=terrain, share=march
+        )
+        if moving and guide and here is not None and not pace_idle and not passage:
             hop = getattr(blackboard, "nav_waypoint", None)
             if isinstance(hop, tuple) and len(hop) >= 2:
                 hop_tile = (int(hop[0]), int(hop[1]))

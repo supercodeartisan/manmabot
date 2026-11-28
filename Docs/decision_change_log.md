@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-28 — narrow/building passage: full leader hop, no clip/pace/unstick-clear
+
+Intent: Clip and LeaderPace are open-field spacing only. While the leader still owes a one-tile or building passage (`door`/`exit` on the march frame, or `narrow_ahead` on the live guide), the leader keeps a full travel hop: no `clip_leader_hop`, no `LeaderPace` idle, and an `unstick` reason does not cancel the shared path. Members still use `door_wait` / admit. After `exit`, ordinary clip/pace resume. Same rule for inns, other buildings, and dungeon corridors — no place-specific list.
+Shared: `leader_in_passage`, `BotController._leader_walk_party`. Login, retreat HP, solo confined/unstick algorithms, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party leader exits through narrow guides after rally. Member door admit unchanged.
+Consent: user (`go on` after perfect passage solution).
+Result: `test_make_way_pace` + `test_formation_march` passed (45; reconnect hello deselected). Passage skips pace/clip and keeps march on unstick. Not run in the Windows game.
+
 ## 2026-11-28 — march progress: sticky hop, keep miss hop, fight yields path
 
 Intent: Treat member march as progress ownership, not idle ownership. A real slot click that still closes is kept while the body is standing under `FOLLOW_HOP_START_S` so equal-cost tiles do not oscillate. `no_path` / `no_terrain` / `player_beside` keep a still-closing pending hop and the slot goal; they do not invent a leader-tile click. A live `need_combat_step` with an assist target yields the march for that tick (with approach / shared-focus catch-up) so the path does not drag the body off the fight. Foundation for shared party phase (loot/shop hold) — leader-alone advance and phase channel are not in this change.

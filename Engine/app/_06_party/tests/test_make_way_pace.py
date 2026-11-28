@@ -301,3 +301,177 @@ def test_a_fresh_hop_that_does_not_close_keeps_the_walk(monkeypatch) -> None:
     )
     assert detail == "follow_in_transit"
     assert hop == (3, 0)
+
+
+class _OneTileHall:
+    """Walkable only on y=10 so the east path has no side room."""
+
+    def is_walkable(self, x, y):
+        return int(y) == 10
+
+
+def test_leader_in_passage_from_door_exit_and_narrow_guide() -> None:
+    from app._06_party.formation_march import MarchShare, leader_in_passage
+
+    share = MarchShare()
+    share._full = [(i, 10) for i in range(8)]
+    share._cursor = 1
+    share._last = {
+        "type": "formation_path",
+        "door": 0,
+        "exit": 5,
+        "base": 0,
+        "clear": False,
+    }
+    assert leader_in_passage(
+        guide=[], here=(1, 10), terrain=None, share=share
+    )
+    share._cursor = 5
+    assert not leader_in_passage(
+        guide=[], here=(5, 10), terrain=None, share=share
+    )
+    bare = [(i, 10) for i in range(6)]
+    assert leader_in_passage(
+        guide=bare, here=(0, 10), terrain=_OneTileHall(), share=None
+    )
+    open_field = [(i, 10) for i in range(4)]
+
+    class _Open:
+        def is_walkable(self, x, y):
+            return True
+
+    assert not leader_in_passage(
+        guide=open_field, here=(0, 10), terrain=_Open(), share=None
+    )
+
+
+def test_passage_skips_pace_wait_for_a_lagging_member(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app._02_state.enums import ActionType
+    from app._06_party.formation_march import MarchShare
+    from app._06_party.types import ActionIntent
+
+    clock = _Clock()
+    ctl, walk = _leader_controller(clock)
+    march = MarchShare()
+    march._full = [(i, 10) for i in range(8)]
+    march._origin = 0
+    march._cursor = 1
+    march.active = True
+    march._last = {
+        "type": "formation_path",
+        "door": 0,
+        "exit": 5,
+        "base": 0,
+        "clear": False,
+    }
+    ctl._party_march = march
+    monkeypatch.setattr(
+        "app._06_party.formation.followers_from_party",
+        lambda *_a, **_k: [(15, 10)],
+    )
+    world = SimpleNamespace(party_read_ok=True, last_party={})
+    board = SimpleNamespace(
+        world_origin=SimpleNamespace(x=1, y=10),
+        nav_path=[],
+        player_mode=None,
+    )
+    click = ActionIntent(action=ActionType.TRAVELING, reason="world nav walk")
+    out = walk(ctl, world, board, click, 4)
+    assert out.action is ActionType.TRAVELING
+    assert "pace wait" not in str(out.reason)
+
+
+def test_passage_unstick_keeps_the_march(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app._02_state.enums import ActionType
+    from app._06_party.formation_march import MarchShare
+    from app._06_party.types import ActionIntent
+
+    clock = _Clock()
+    ctl, walk = _leader_controller(clock)
+    march = MarchShare()
+    corridor = [(i, 10) for i in range(8)]
+    opened = march.update(
+        map_id=4,
+        here=(0, 10),
+        guide=corridor,
+        traveling=True,
+        pace_idle=False,
+        cancel=False,
+        terrain=_OneTileHall(),
+        seats=[(0, 10)],
+    )
+    assert opened is not None
+    assert opened.get("door") is not None
+    ctl._party_march = march
+    monkeypatch.setattr(
+        "app._06_party.formation.followers_from_party",
+        lambda *_a, **_k: [(0, 10)],
+    )
+    world = SimpleNamespace(party_read_ok=True, last_party={})
+    board = SimpleNamespace(
+        world_origin=SimpleNamespace(x=1, y=10),
+        nav_path=corridor[1:],
+        player_mode=None,
+        nav_waypoint=(5, 10),
+    )
+    unstick = ActionIntent(action=ActionType.TRAVELING, reason="unstick nearby")
+    out = walk(ctl, world, board, unstick, 4)
+    assert out.action is ActionType.TRAVELING
+    assert march.active is True
+    cleared = [
+        row
+        for row in ctl.logs
+        if isinstance(row, dict) and row.get("type") == "formation_path" and row.get("clear")
+    ]
+    assert cleared == []
+
+
+def test_passage_does_not_march_clip_the_leader_hop(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app._02_state.enums import ActionType
+    from app._06_party.formation_march import MarchShare
+    from app._06_party.types import ActionIntent
+
+    clock = _Clock()
+    ctl, walk = _leader_controller(clock)
+    march = MarchShare()
+    corridor = [(i, 10) for i in range(12)]
+    march.update(
+        map_id=4,
+        here=(0, 10),
+        guide=corridor,
+        traveling=True,
+        pace_idle=False,
+        cancel=False,
+        terrain=_OneTileHall(),
+        seats=[(0, 10)],
+    )
+    ctl._party_march = march
+    monkeypatch.setattr(
+        "app._04_decision.nav_config.get_terrain_map",
+        lambda: _OneTileHall(),
+    )
+    monkeypatch.setattr(
+        "app._06_party.formation.followers_from_party",
+        lambda *_a, **_k: [(0, 10)],
+    )
+    world = SimpleNamespace(party_read_ok=True, last_party={})
+    board = SimpleNamespace(
+        world_origin=SimpleNamespace(x=2, y=10),
+        nav_path=corridor[2:],
+        player_mode=None,
+        nav_waypoint=(8, 10),
+    )
+    click = ActionIntent(
+        action=ActionType.TRAVELING,
+        reason="world nav walk",
+        destination=SimpleNamespace(x=0.5, y=0.5),
+    )
+    out = walk(ctl, world, board, click, 4)
+    assert out.action is ActionType.TRAVELING
+    assert "march clip" not in str(out.reason)

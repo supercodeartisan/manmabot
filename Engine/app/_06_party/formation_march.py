@@ -667,6 +667,41 @@ def narrow_ahead(tiles: Sequence[Tile], index: int, terrain: Any) -> bool:
     return False
 
 
+def leader_in_passage(
+    *,
+    guide: Sequence[Tile],
+    here: Optional[Tile],
+    terrain: Any,
+    share: Optional["MarchShare"] = None,
+) -> bool:
+    """True while the leader still owes a one-tile or building passage.
+
+    A published ``door`` / ``exit`` on the last march frame wins: the leader
+    is in passage until their full-path index reaches ``exit``. Otherwise the
+    live guide is scanned with ``narrow_ahead``. Open ground is False so
+    ordinary ``clip_leader_hop`` / ``LeaderPace`` keep spacing there.
+    """
+    if here is None:
+        return False
+    stood = (int(here[0]), int(here[1]))
+    body = getattr(share, "_last", None) if share is not None else None
+    if isinstance(body, dict) and not body.get("clear"):
+        door = _optional_int(body.get("door"))
+        exit_at = _optional_int(body.get("exit"))
+        if door is not None and exit_at is not None and share is not None:
+            prog = share.index_of(stood)
+            if prog is None:
+                prog = int(share.cursor_full)
+            return int(prog) < int(exit_at)
+    tiles = _tiles(guide)
+    if not tiles or terrain is None:
+        return False
+    idx = progress_index(tiles, stood, previous=None, near=1)
+    if idx is None:
+        idx = 0
+    return narrow_ahead(tiles, int(idx), terrain)
+
+
 def narrow_exit(tiles: Sequence[Tile], index: int, terrain: Any) -> int:
     """First index at or after ``index`` that has a side tile again."""
     i = max(0, int(index))
@@ -1094,6 +1129,7 @@ __all__ = [
     "full_progress",
     "has_side_room",
     "head_limit",
+    "leader_in_passage",
     "leader_path_gap",
     "line_gap",
     "march_message",
