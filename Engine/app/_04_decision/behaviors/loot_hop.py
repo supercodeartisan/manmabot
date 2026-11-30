@@ -817,6 +817,7 @@ def tick_loot_item(
 
     from app._04_decision.avoidance import (
         click_bodies,
+        party_crowded_soft_hop,
         plan_body_click,
         refine_party_body_click,
     )
@@ -848,6 +849,17 @@ def tick_loot_item(
         blackboard,
         sticky_path=sticky,
     )
+    if planned.click is None and planned.guide:
+        planned = party_crowded_soft_hop(
+            terrain,
+            hop_origin,
+            item_tile,
+            planned,
+            state,
+            blackboard,
+            sticky_path=sticky,
+            note="loot crowded, soft hop",
+        )
     from app._04_decision.behaviors.unstick import note_confined_planned_avoid
 
     note_confined_planned_avoid(blackboard, planned, bodies)

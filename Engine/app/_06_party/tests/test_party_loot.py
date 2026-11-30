@@ -210,6 +210,55 @@ def test_leader_kill_opens_window_while_member_still_assists() -> None:
     assert party_loot_window_open(scratch, 1.0)
 
 
+def test_party_focus_clear_opens_window_without_local_farming() -> None:
+    """Follow-only mage: wire focus clear arms OTHER without AttackAction."""
+    scratch = {}
+    note_party_loot_window(
+        scratch,
+        fighting=False,
+        leader_farming=False,
+        focus_cleared=True,
+        now=0.0,
+    )
+    assert party_loot_window_open(scratch, 0.0)
+    assert party_can_loot_now(
+        loot_own=False,
+        designated_loot=False,
+        window_open=True,
+        kind="follow",
+        approaching=False,
+        fighting_now=False,
+        march_go=False,
+    )
+    assert party_can_loot_now(
+        loot_own=False,
+        designated_loot=False,
+        window_open=True,
+        kind="follow",
+        approaching=False,
+        fighting_now=False,
+        march_go=True,
+    )
+    origin = SimpleNamespace(x=10, y=10)
+    other = SimpleNamespace(loot_own="OTHER", loot_contrib=0)
+
+    def _tile(_obj, _origin):
+        return (12, 10)
+
+    import app._04_decision.combat_query as cq
+
+    prev = cq.object_absolute_tile
+    cq.object_absolute_tile = _tile
+    try:
+        assert party_loot_claim_allowed(
+            other, window_open=True, origin=origin, leader_tile=(10, 10)
+        )
+    finally:
+        cq.object_absolute_tile = prev
+    assert party_loot_window_open(scratch, PARTY_LOOT_WINDOW_S - 0.1)
+    assert not party_loot_window_open(scratch, PARTY_LOOT_WINDOW_S)
+
+
 def test_leader_policy_does_not_carry_a_loot_priority() -> None:
     cfg = PartyMemberConfig(farm_mode="solo").merge_leader_policy(
         {

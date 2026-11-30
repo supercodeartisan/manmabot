@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — party loot: focus clear window + loot soft hop
+
+Intent: Responsible mage looked like it never looted. Role was correct; OTHER piles need the post-kill window, but follow-only seats often never see local AttackAction so `leader_farming` never edged. Wire `party_focus clear` now opens the window; settle length 5s→8s. Loot hops that die on the party player ring get the same centers-only soft hop as world_nav. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.
+Shared: `note_party_loot_window` (`focus_cleared`), `PartyMemberManager.decide` loot gate, `party_crowded_soft_hop` / loot approach. OTHER still needs window + near-leader; join_map still drops loot.
+Affects: party responsible/random post-kill loot and crowded loot clicks.
+Consent: user (`yes` after loot root-cause / fix plan).
+Result: `test_party_loot` focus-clear + `test_party_click_ring` loot soft hop. Not run in the Windows game.
+
 ## 2026-11-29 — join_map world_nav: crowded soft hop
 
 Intent: Mage join_map A* was PLAN_OK, then stalled ~1s+ on party body ring filling the click window (`window has no safe click` / `party body nearby, no other area`). When party `world_nav` has a guide but no click, retry a short hop with living centers only (drop the player 8-ring for that nudge). Reverse asides stay rejected. Solo / non-world_nav / farm-search-loot unchanged.

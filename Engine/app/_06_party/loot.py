@@ -219,7 +219,8 @@ def party_should_drop_loot(kind: str, *, allowed: bool) -> bool:
 
 
 # One window for ordinary drops after a fight. Not a pose-delay measurement.
-PARTY_LOOT_WINDOW_S = 5.0
+# Follow-only seats (mage) often arrive a beat late after focus clear.
+PARTY_LOOT_WINDOW_S = 8.0
 
 
 def note_party_loot_window(
@@ -228,19 +229,24 @@ def note_party_loot_window(
     fighting: bool,
     now: float,
     leader_farming: Optional[bool] = None,
+    focus_cleared: bool = False,
 ) -> None:
     """Open the drop window after a kill / when fight pressure ends.
 
     ``fighting`` is local assist/approach only. ``leader_farming`` is the
     leader AttackAction edge: True→False opens the post-kill window even if
-    this seat is still assisting. A resumed fight does not reset an open
-    window.
+    this seat is still assisting. ``focus_cleared`` is the leader
+    ``party_focus`` clear frame (wire kill/settle) so a follow-only seat that
+    never saw AttackAction still opens the window. A resumed fight does not
+    reset an open window.
     """
     if not isinstance(scratch, dict):
         return
     was = bool(scratch.get("_party_fight_loot"))
     scratch["_party_fight_loot"] = bool(fighting)
     if was and not fighting:
+        scratch["party_loot_until"] = float(now) + PARTY_LOOT_WINDOW_S
+    if focus_cleared:
         scratch["party_loot_until"] = float(now) + PARTY_LOOT_WINDOW_S
     if leader_farming is None:
         return

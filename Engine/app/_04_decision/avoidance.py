@@ -861,7 +861,7 @@ def refine_party_body_click(
     )
 
 
-def world_nav_crowded_nudge(
+def party_crowded_soft_hop(
     terrain: TerrainMap,
     origin: WorldOrigin,
     goal: tuple[int, int],
@@ -871,19 +871,15 @@ def world_nav_crowded_nudge(
     *,
     force_flat: bool = False,
     sticky_path: list[tuple[int, int]] | tuple[tuple[int, int], ...] | None = None,
+    note: str = "party crowded, soft hop",
 ) -> BodyClick:
-    """Party world_nav: short centers-only hop when the ring left no click.
+    """Party: short centers-only hop when the player ring left no click.
 
-    Join_map travel keeps the party player 8-ring so hops do not land on a
-    sprite. In a crowded meet that ring can fill the window
-    (``window has no safe click`` / ``party body nearby, no other area``)
-    while A* still has a guide. Soften to living centers only and a short
-    hop so the body can inch past the crowd. Reverse asides stay rejected.
-    Non-world_nav and solo leave ``planned`` unchanged.
+    Soften to living centers only and a short hop so travel/loot can inch
+    past a crowded meet. Reverse asides stay rejected. Solo leaves
+    ``planned`` unchanged.
     """
     if planned.click is not None or not planned.guide:
-        return planned
-    if getattr(blackboard, "travel_purpose", None) != "world_nav":
         return planned
     if not _party_click_ring(blackboard):
         return planned
@@ -918,6 +914,33 @@ def world_nav_crowded_nudge(
         guide=list(nudged.guide or planned.guide),
         waypoint=nudged.waypoint or planned.waypoint,
         click=click,
+        note=str(note),
+    )
+
+
+def world_nav_crowded_nudge(
+    terrain: TerrainMap,
+    origin: WorldOrigin,
+    goal: tuple[int, int],
+    planned: BodyClick,
+    state: object | None,
+    blackboard: object | None,
+    *,
+    force_flat: bool = False,
+    sticky_path: list[tuple[int, int]] | tuple[tuple[int, int], ...] | None = None,
+) -> BodyClick:
+    """Party world_nav: short centers-only hop when the ring left no click."""
+    if getattr(blackboard, "travel_purpose", None) != "world_nav":
+        return planned
+    return party_crowded_soft_hop(
+        terrain,
+        origin,
+        goal,
+        planned,
+        state,
+        blackboard,
+        force_flat=force_flat,
+        sticky_path=sticky_path,
         note="world_nav crowded, soft hop",
     )
 
@@ -1066,6 +1089,7 @@ __all__ = [
     "plan_avoidance_click",
     "plan_body_click",
     "refine_party_body_click",
+    "party_crowded_soft_hop",
     "world_nav_crowded_nudge",
     "WORLD_NAV_CROWDED_NUDGE_HOP",
     "travel_max_hop",

@@ -1380,14 +1380,25 @@ class PartyMemberManager:
             if self._nav_blackboard is not None
             else None
         )
-        # Local assist clear, or leader AttackAction clear (after kill), opens
-        # the post-fight window. Leader farming is a separate edge so a seat
-        # still assisting does not block the kill window.
+        # Local assist clear, leader AttackAction clear, or party_focus clear
+        # (wire kill/settle) opens the post-fight window. Follow-only seats
+        # often never see AttackAction; focus clear still arms OTHER piles.
         loot_now = time.monotonic()
+        focus_cleared = False
+        try:
+            from .comms.orders import member_orders
+
+            focus_body = getattr(member_orders, "party_focus", None)
+            focus_cleared = (
+                isinstance(focus_body, dict) and bool(focus_body.get("clear"))
+            )
+        except Exception:
+            focus_cleared = False
         note_party_loot_window(
             loot_scratch,
             fighting=bool(fighting_now),
             leader_farming=bool(view.farming),
+            focus_cleared=focus_cleared,
             now=loot_now,
         )
         designated_loot = party_designated_keeps_loot(

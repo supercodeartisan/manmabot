@@ -303,6 +303,58 @@ def test_solo_refine_keeps_the_aside_click() -> None:
     assert alt.click == (11, 10)
 
 
+def test_loot_crowded_soft_hop_uses_centers_only(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app._04_decision.avoidance import (
+        WORLD_NAV_CROWDED_NUDGE_HOP,
+        BodyClick,
+        party_crowded_soft_hop,
+    )
+
+    planned = BodyClick(
+        guide=[(10, 10), (11, 10), (15, 10)],
+        waypoint=(15, 10),
+        click=None,
+        note="party body nearby, no other area",
+    )
+    board = SimpleNamespace(scratch={"party_player_ring": True})
+    seen: dict = {}
+
+    def _plan(_terrain, _origin, _goal, bodies, **kw):
+        seen["bodies"] = set(bodies)
+        seen["max_hop"] = kw.get("max_hop")
+        return BodyClick(
+            guide=list(planned.guide),
+            waypoint=planned.waypoint,
+            click=(11, 10),
+            note="line is clear, click is the hop toward the waypoint",
+        )
+
+    monkeypatch.setattr("app._04_decision.avoidance.plan_body_click", _plan)
+    monkeypatch.setattr(
+        "app._04_decision.avoidance.collect_body_tiles",
+        lambda *_a, **_k: {(12, 10)},
+    )
+    monkeypatch.setattr(
+        "app._04_decision.avoidance.travel_max_hop",
+        lambda: 5,
+    )
+    out = party_crowded_soft_hop(
+        _Open(),
+        WorldOrigin(x=10, y=10),
+        (15, 10),
+        planned,
+        object(),
+        board,
+        note="loot crowded, soft hop",
+    )
+    assert out.click == (11, 10)
+    assert out.note == "loot crowded, soft hop"
+    assert seen["bodies"] == {(12, 10)}
+    assert seen["max_hop"] == WORLD_NAV_CROWDED_NUDGE_HOP
+
+
 def test_world_nav_crowded_nudge_uses_centers_only(monkeypatch) -> None:
     from types import SimpleNamespace
 
