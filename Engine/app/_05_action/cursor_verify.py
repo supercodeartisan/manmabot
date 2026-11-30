@@ -238,8 +238,13 @@ def verify_mage_cast_aim(executor: "ActionExecutor", x: float, y: float) -> bool
     )
 
 
-PARTY_LIST_AIM_WAIT_S = 1.5
+# Logs showed aim miss at 1.5s then a late circle on the next tick; wait
+# long enough for that circle before declaring a miss.
+PARTY_LIST_AIM_WAIT_S = 2.5
 PARTY_LIST_AIM_POLL_S = 0.05
+# Extra poll after the main wait: catch a circle that appears just late
+# instead of cancelling and forcing a second key press.
+PARTY_LIST_AIM_GRACE_S = 0.8
 # A party-list key waits this long after the previous row click.
 # A press at 0.3s or 0.5s leaves a late circle; a press near 1.9s lands.
 PARTY_LIST_RECAST_S = 2.0
@@ -251,6 +256,7 @@ def wait_party_spell_aim(
     reason: str = "",
     wait_s: float | None = None,
     poll_s: float | None = None,
+    grace_s: float | None = None,
 ) -> bool:
     """True once the spell cursor is up. False when the wait elapses.
 
@@ -259,20 +265,29 @@ def wait_party_spell_aim(
     """
     budget = PARTY_LIST_AIM_WAIT_S if wait_s is None else float(wait_s)
     step = PARTY_LIST_AIM_POLL_S if poll_s is None else float(poll_s)
-    deadline = time.perf_counter() + max(0.0, budget)
-    while True:
-        if cursor_is_spell_aim(executor):
-            return True
-        now = time.perf_counter()
-        if now >= deadline:
-            from app.bot_log import get_logger
+    grace = PARTY_LIST_AIM_GRACE_S if grace_s is None else float(grace_s)
+    tag = str(reason or "party").strip() or "party"
 
-            get_logger("action").info(
-                "party list aim missed reason=%s",
-                str(reason or "party").strip() or "party",
-            )
-            return False
-        time.sleep(min(max(0.0, step), max(0.0, deadline - now)))
+    def _poll_until(deadline: float) -> bool:
+        while True:
+            if cursor_is_spell_aim(executor):
+                return True
+            now = time.perf_counter()
+            if now >= deadline:
+                return False
+            time.sleep(min(max(0.0, step), max(0.0, deadline - now)))
+
+    if _poll_until(time.perf_counter() + max(0.0, budget)):
+        return True
+    if grace > 0.0 and _poll_until(time.perf_counter() + grace):
+        from app.bot_log import get_logger
+
+        get_logger("action").info("party list aim late reason=%s", tag)
+        return True
+    from app.bot_log import get_logger
+
+    get_logger("action").info("party list aim missed reason=%s", tag)
+    return False
 
 
 def cursor_is_spell_aim(executor: "ActionExecutor" | None = None) -> bool:
@@ -1435,6 +1450,7 @@ __all__ = [
     "verify_mage_cast_aim",
     "PARTY_LIST_AIM_WAIT_S",
     "PARTY_LIST_AIM_POLL_S",
+    "PARTY_LIST_AIM_GRACE_S",
     "PARTY_LIST_RECAST_S",
     "wait_party_spell_aim",
     "cursor_is_spell_aim",

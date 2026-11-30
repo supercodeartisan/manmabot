@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — mage: no off-client travel aim; party-list heal aim wait
+
+Intent: Mage travel/march projected hops past the visible client (UV outside 0..1), so the mouse left the game HWND / hit chrome and failed with score~0.71. Party-list heal often missed aim at 1.5s then cancelled a late circle, so only every other press clicked the list. Reject out-of-client content UV before `travel_click` moves the mouse; fix `game_to_screen` so mixed UV>(1) is not treated as desktop (1,0). Raise party-list aim wait 1.5→2.5s and add 0.8s late-circle grace before miss/cancel. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles, follow hold band unchanged.
+Shared: `content_uv_on_client`, `game_to_screen`, `ActionExecutor._search`, `wait_party_spell_aim` / `PARTY_LIST_AIM_WAIT_S` / `PARTY_LIST_AIM_GRACE_S` (heal+buff list path).
+Affects: party member travel/march/follow ground hops; mage party-list heal and buff aim timing.
+Consent: user (`A + C` after off-window + heal 1-of-2 plan).
+Result: `test_content_uv_on_client` + party_list/spell_aim hold suites 29 passed. Not run in the Windows game.
+
 ## 2026-11-29 — leader post-safe return uses world-nav scroll/TP
 
 Intent: After HP safe-zone recover, `finish_retreat` arms `post_retreat` world-nav, but party leader then set `party_rally_walk_only` (rally already done, outside farm) and `_arm_travel` replaced that return with a walk-only `party_schedule` (no talking scroll / NPC TP). Leader looked stuck walking from town.

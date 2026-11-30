@@ -327,5 +327,6 @@ def test_party_list_aim_miss_blocks_ground_travel_once() -> None:
 
 
 def test_party_list_cast_waits_match_the_late_circle() -> None:
-    assert cv.PARTY_LIST_AIM_WAIT_S == 1.5
+    assert cv.PARTY_LIST_AIM_WAIT_S == 2.5
+    assert cv.PARTY_LIST_AIM_GRACE_S == 0.8
     assert cv.PARTY_LIST_RECAST_S == 2.0

@@ -260,10 +260,32 @@ def test_party_list_skips_the_click_when_the_cursor_stays_down() -> None:
     original = cv.cursor_is_spell_aim
     try:
         cv.cursor_is_spell_aim = lambda *_args, **_kwargs: False  # type: ignore[assignment]
-        ready = cv.wait_party_spell_aim(None, reason="buff", wait_s=0.0)
+        ready = cv.wait_party_spell_aim(
+            None, reason="buff", wait_s=0.0, poll_s=0.01, grace_s=0.0
+        )
     finally:
         cv.cursor_is_spell_aim = original  # type: ignore[assignment]
     assert ready is False
+
+
+def test_party_list_aim_grace_catches_a_late_circle() -> None:
+    seen = {"n": 0}
+
+    def _aim(_executor: object = None) -> bool:
+        seen["n"] += 1
+        # Miss the main 0s wait; appear during grace polls.
+        return seen["n"] >= 2
+
+    original = cv.cursor_is_spell_aim
+    try:
+        cv.cursor_is_spell_aim = _aim  # type: ignore[assignment]
+        ready = cv.wait_party_spell_aim(
+            None, reason="heal", wait_s=0.0, poll_s=0.01, grace_s=0.2
+        )
+    finally:
+        cv.cursor_is_spell_aim = original  # type: ignore[assignment]
+    assert ready is True
+    assert seen["n"] >= 2
 
 
 if __name__ == "__main__":

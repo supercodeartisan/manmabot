@@ -863,6 +863,7 @@ class ActionExecutor:
             cancel_spell_aim,
             travel_click,
         )
+        from app._05_action.coordinates import content_uv_on_client
         from app._05_action.travel_click import (
             content_destinations_ring,
             relative_tile_of_content,
@@ -943,11 +944,18 @@ class ActionExecutor:
         seen_labels: list[str] = []
         door_note = ""
         spell_cancels = 0
+        out_of_view = 0
         intent_reason = str(getattr(action, "reason", "") or "")
         index = 0
         while index < len(dests):
             content = dests[index]
             index += 1
+            # Do not move the mouse onto a projected point past the client
+            # frame (party march/follow hops off the visible map).
+            if not content_uv_on_client(content.x, content.y):
+                out_of_view += 1
+                probes += 1
+                continue
             x, y = self._screen_point(content.x, content.y, bounds)
             probes += 1
             rel = relative_tile_of_content(content)
@@ -1028,12 +1036,17 @@ class ActionExecutor:
                     dests = dests[:index] + self._clicks_past_door(nav_tile, dests[:index])
                 continue
         self.last_travel_click_failed = True
+        reject = str(self.last_cursor_reject_reason or "")
+        if not reject and out_of_view and out_of_view >= max(1, probes):
+            reject = "out_of_view"
+        elif not reject and out_of_view and not seen_labels:
+            reject = "out_of_view"
         self.last_travel_cursor_stats = {
             "ok": False,
             "probes": probes,
             "dialog_seen": dialog_seen,
             "labels_seen": seen_labels,
-            "last_reject": str(self.last_cursor_reject_reason or ""),
+            "last_reject": reject,
             "door": door_note or "-",
             "intent_reason": intent_reason,
         }
