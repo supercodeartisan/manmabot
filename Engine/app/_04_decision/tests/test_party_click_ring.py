@@ -1,6 +1,13 @@
 """Party clicks skip a player's sprite. Solo clicks keep the center only."""
 from __future__ import annotations
 
+import sys
+import types
+
+# Follow tests import body_pose through ``app._05_action``, which pulls cv2.
+if "cv2" not in sys.modules:
+    sys.modules["cv2"] = types.ModuleType("cv2")
+
 from app._02_state.objects import ObjectStatus, ObjectType, Relationship
 from app._03_world.space.world_coords import WorldOrigin
 from app._04_decision.avoidance import click_bodies
@@ -55,17 +62,18 @@ def test_party_click_closes_the_tiles_touching_a_player() -> None:
     assert (15, 10) not in tiles
 
 
+class _Open:
+    def is_walkable(self, _x, _y):
+        return True
+
+    def can_step(self, _a, _b, _c, _d):
+        return True
+
+
 def test_a_moving_party_click_drops_when_the_line_hits_a_player(monkeypatch) -> None:
     from types import SimpleNamespace
 
     from app._04_decision.behaviors.travel import _follow_body_click
-
-    class _Open:
-        def is_walkable(self, _x, _y):
-            return True
-
-        def can_step(self, _a, _b, _c, _d):
-            return True
 
     board = SimpleNamespace(
         scratch={"party_player_ring": True},
@@ -86,3 +94,90 @@ def test_a_moving_party_click_drops_when_the_line_hits_a_player(monkeypatch) -> 
     )
     assert ok is False
     assert board.travel_hop_active is False
+
+
+def test_search_follow_drops_party_body_on_the_line(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app._04_decision.behaviors.search_hop import _follow_body_click
+
+    board = SimpleNamespace(
+        scratch={"party_player_ring": True},
+        world_origin=WorldOrigin(x=10, y=10),
+        search_hop_active=True,
+        search_destination=(12, 10),
+        search_waypoint=(12, 10),
+        search_click_at=0.0,
+        tick_count=1,
+    )
+    monkeypatch.setattr("app._05_action.body_pose.body_is_moving", lambda: True)
+    ok = _follow_body_click(
+        board,
+        _State(),
+        _Open(),
+        (12, 10),
+        reason="search area",
+        priority=0.4,
+    )
+    assert ok is False
+    assert board.search_hop_active is False
+    assert board.search_waypoint is None
+
+
+def test_party_refine_clicks_other_area_when_aside_is_here(monkeypatch) -> None:
+    from app._03_world.space.world_coords import WorldOrigin
+    from app._04_decision.avoidance import BodyClick, refine_party_body_click
+
+    origin = WorldOrigin(x=10, y=10)
+    planned = BodyClick(
+        guide=[(10, 10), (11, 10), (12, 10)],
+        waypoint=(12, 10),
+        click=(11, 10),
+        note="a body blocks the guide line, click steps aside",
+    )
+    board = _Board(True)
+
+    def _alt_plan(_terrain, _origin, _goal, bodies, **_kw):
+        assert (11, 10) in bodies
+        return BodyClick(
+            guide=[(10, 10), (10, 11), (12, 11), (12, 10)],
+            waypoint=(12, 10),
+            click=(12, 11),
+            note="line is clear, click is the hop toward the waypoint",
+        )
+
+    monkeypatch.setattr(
+        "app._04_decision.avoidance.plan_body_click",
+        _alt_plan,
+    )
+    alt = refine_party_body_click(
+        _Open(),
+        origin,
+        (12, 10),
+        {(11, 11)},
+        planned,
+        board,
+    )
+    assert alt.click == (12, 11)
+    assert alt.note == "party body nearby, click other area"
+
+
+def test_solo_refine_keeps_the_aside_click() -> None:
+    from app._04_decision.avoidance import BodyClick, refine_party_body_click
+
+    planned = BodyClick(
+        guide=[(10, 10), (11, 10)],
+        waypoint=(12, 10),
+        click=(11, 10),
+        note="a body blocks the guide line, click steps aside",
+    )
+    alt = refine_party_body_click(
+        _Open(),
+        WorldOrigin(x=10, y=10),
+        (12, 10),
+        {(11, 11)},
+        planned,
+        _Board(False),
+    )
+    assert alt is planned
+    assert alt.click == (11, 10)

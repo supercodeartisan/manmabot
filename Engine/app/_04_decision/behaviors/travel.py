@@ -885,7 +885,11 @@ def emit_travel_hop(
             # The click line closed. Fall through and pick the next one.
 
     # Field and dungeon: same avoidance hop (guide → interim → click).
-    from app._04_decision.avoidance import click_bodies, plan_body_click
+    from app._04_decision.avoidance import (
+        click_bodies,
+        plan_body_click,
+        refine_party_body_click,
+    )
     from app._04_decision.clickgap import note_hold
     from app._04_decision.patrol import PURPOSE_PATROL, clear_patrol_click_block
 
@@ -896,16 +900,24 @@ def emit_travel_hop(
         and bool(blackboard.scratch.get(SCRATCH_WORLD_NAV_SHORT_WALK))
     )
     sticky = list(blackboard.nav_path) if blackboard.nav_path else None
-    if sticky and sticky[-1] != (
-        int(blackboard.nav_goal[0]),
-        int(blackboard.nav_goal[1]),
-    ):
+    goal = (int(blackboard.nav_goal[0]), int(blackboard.nav_goal[1]))
+    if sticky and sticky[-1] != goal:
         sticky = None
     planned = plan_body_click(
         terrain,
         origin,
-        (int(blackboard.nav_goal[0]), int(blackboard.nav_goal[1])),
+        goal,
         bodies,
+        force_flat=short_walk,
+        sticky_path=sticky,
+    )
+    planned = refine_party_body_click(
+        terrain,
+        origin,
+        goal,
+        bodies,
+        planned,
+        blackboard,
         force_flat=short_walk,
         sticky_path=sticky,
     )

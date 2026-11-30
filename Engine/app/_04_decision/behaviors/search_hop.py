@@ -127,7 +127,11 @@ def _emit_body_hop(
     priority: float,
 ) -> bool:
     """Click one avoidance hop toward ``goal``. False = no click this tick."""
-    from app._04_decision.avoidance import click_bodies, plan_body_click
+    from app._04_decision.avoidance import (
+        click_bodies,
+        plan_body_click,
+        refine_party_body_click,
+    )
     from app._04_decision.pathfinding import waypoint_to_content
 
     origin = blackboard.world_origin
@@ -147,6 +151,15 @@ def _emit_body_hop(
         origin,
         (int(goal[0]), int(goal[1])),
         bodies,
+        sticky_path=sticky,
+    )
+    planned = refine_party_body_click(
+        terrain,
+        origin,
+        (int(goal[0]), int(goal[1])),
+        bodies,
+        planned,
+        blackboard,
         sticky_path=sticky,
     )
     from app._04_decision.behaviors.unstick import note_confined_planned_avoid
@@ -241,11 +254,17 @@ def _follow_body_click(
     reason: str,
     priority: float,
 ) -> bool:
-    """Hold or re-click the current hop. False = click line closed, replan hop."""
+    """Hold or re-click the current hop. False = click line closed, replan hop.
+
+    Party uses the same body set as travel: centers plus the player ring
+    while standing, and the player ring alone while already walking so a
+    member sprite on the line drops the click immediately.
+    """
     from app._04_decision.avoidance import (
         classify_ground_reclick,
+        click_bodies,
         click_clear,
-        collect_body_tiles,
+        player_click_tiles,
     )
     from app._04_decision.pathfinding import waypoint_to_content
     from app._05_action.body_pose import body_is_moving
@@ -253,25 +272,29 @@ def _follow_body_click(
     origin = blackboard.world_origin
     start = (int(origin.x), int(origin.y))
     moving = body_is_moving()
-    if moving is not True and state is not None:
-        bodies = collect_body_tiles(state, origin)
-        if not click_clear(terrain, bodies, start, waypoint):
-            from app.bot_log import event
+    if moving is True and blackboard.scratch.get("party_player_ring"):
+        blocked = player_click_tiles(state, origin) if state is not None else set()
+    elif moving is not True:
+        blocked = click_bodies(state, origin, blackboard) if state is not None else set()
+    else:
+        blocked = None
+    if blocked is not None and not click_clear(terrain, blocked, start, waypoint):
+        from app.bot_log import event
 
-            event(
-                "avoid",
-                "line closed kind=search wp=%s bodies=%d from=%s",
-                waypoint,
-                len(bodies),
-                start,
-            )
-            from app._04_decision.behaviors.unstick import note_confined_line_closed
+        event(
+            "avoid",
+            "line closed kind=search wp=%s bodies=%d from=%s",
+            waypoint,
+            len(blocked),
+            start,
+        )
+        from app._04_decision.behaviors.unstick import note_confined_line_closed
 
-            note_confined_line_closed(blackboard)
-            blackboard.search_hop_active = False
-            blackboard.search_destination = None
-            blackboard.search_waypoint = None
-            return False
+        note_confined_line_closed(blackboard)
+        blackboard.search_hop_active = False
+        blackboard.search_destination = None
+        blackboard.search_waypoint = None
+        return False
     now = time.time()
     follow = classify_ground_reclick(
         moving,

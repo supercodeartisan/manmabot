@@ -285,22 +285,39 @@ def _loot_click_still_open(
     *,
     terrain,
     moving: bool | None,
+    blackboard: "Blackboard | None" = None,
 ) -> bool:
     """True while this click should be repeated instead of replanned.
 
-    A walking body keeps the click. An unread slot keeps it only while the
-    caller still passes None (the live tile is changing). A standing body,
-    including an unread slot whose tile has stayed put, replans when the
-    click line is no longer clear.
+    A walking body keeps the click unless a party member's sprite sits on
+    the line. An unread slot keeps it only while the caller still passes
+    None (the live tile is changing). A standing body, including an unread
+    slot whose tile has stayed put, replans when the click line is no
+    longer clear.
     """
-    if moving is True or moving is None or terrain is None:
-        return True
-    from app._04_decision.avoidance import click_clear, collect_body_tiles
+    from app._04_decision.avoidance import (
+        click_bodies,
+        click_clear,
+        player_click_tiles,
+    )
 
-    bodies = collect_body_tiles(state, origin)
+    if terrain is None:
+        return True
+    scratch = getattr(blackboard, "scratch", None) if blackboard is not None else None
+    party = isinstance(scratch, dict) and bool(scratch.get("party_player_ring"))
+    if moving is True:
+        if not party or state is None:
+            return True
+        blocked = player_click_tiles(state, origin)
+    elif moving is None:
+        return True
+    else:
+        blocked = (
+            click_bodies(state, origin, blackboard) if state is not None else set()
+        )
     return click_clear(
         terrain,
-        bodies,
+        blocked,
         (int(origin.x), int(origin.y)),
         (int(click[0]), int(click[1])),
     )
@@ -698,6 +715,7 @@ def tick_loot_item(
                 wp,
                 terrain=get_terrain_map(),
                 moving=moving,
+                blackboard=blackboard,
             ):
                 from app._04_decision.avoidance import classify_ground_reclick, log_ground_pause
 
@@ -797,7 +815,11 @@ def tick_loot_item(
         )
         return Status.SUCCESS
 
-    from app._04_decision.avoidance import click_bodies, plan_body_click
+    from app._04_decision.avoidance import (
+        click_bodies,
+        plan_body_click,
+        refine_party_body_click,
+    )
 
     bodies = click_bodies(state, hop_origin, blackboard)
     sticky_raw = blackboard.scratch.get("loot_guide")
@@ -815,6 +837,15 @@ def tick_loot_item(
         hop_origin,
         item_tile,
         bodies,
+        sticky_path=sticky,
+    )
+    planned = refine_party_body_click(
+        terrain,
+        hop_origin,
+        item_tile,
+        bodies,
+        planned,
+        blackboard,
         sticky_path=sticky,
     )
     from app._04_decision.behaviors.unstick import note_confined_planned_avoid

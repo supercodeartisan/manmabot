@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-28 — party: body on click line → other area immediately
+
+Intent: In party, a search/travel/loot hop that stepped aside next to a member kept re-clicking the same adjacent tile (arrive ≤1 → replan same aside) until confined teleport. Recognize a body-blocked / already-here aside immediately and click another area; search/loot follow use the same party player ring as travel so a member sprite on the line drops the hop at once.
+Shared: `refine_party_body_click`, search `_follow_body_click`, loot `_loot_click_still_open`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party search / travel / loot ground hops when a living player blocks or sits beside the aside. Solo centers-only clicks unchanged.
+Consent: user (`impl` — party must recognize body clicking immediately and click other area).
+Result: `test_party_click_ring` (search drop + refine other area + solo keep). Not run in the Windows game.
+
 ## 2026-11-28 — clear formation_path when walk ends; release stale at_slot
 
 Intent: Leader still sends the cleared polyline so members avoid complex free-A* through fences. After world_nav travel ends (farm/search), the path was held via `holding_path` with an empty guide, so no clear was published and members sat `at_slot` with `owns=1`. Stop holding the path across farm/search so `MarchShare` clears immediately. Belt: if the member is already `at_slot` and the leader is more than `AT_SLOT_RELEASE_TILES` from the seat, drop march and use ordinary follow.

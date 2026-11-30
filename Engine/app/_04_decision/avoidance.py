@@ -21,6 +21,11 @@ from app._04_decision.pathfinding import game_client_walk_tiles
 
 # Chebyshev radius around the character. 21×21, center included.
 AVOID_RADIUS = 10
+# Party: a click already within this band is treated as "here" — replan
+# to another tile instead of hammering the same aside next to a body.
+PARTY_ALT_ARRIVE_TILES = 1
+_PARTY_AVOID_SKIP_KEY = "party_avoid_skip"
+_PARTY_AVOID_SKIP_CAP = 16
 
 _BODY_TYPES = (ObjectType.PLAYER, ObjectType.NPC, ObjectType.MONSTER)
 _NEIGHBORS = (
@@ -679,6 +684,108 @@ def plan_body_click(
     return BodyClick(guide=guide, waypoint=waypoint, click=click, note=note)
 
 
+def _party_avoid_skip(blackboard: object | None) -> set[tuple[int, int]]:
+    scratch = getattr(blackboard, "scratch", None)
+    if not isinstance(scratch, dict):
+        return set()
+    raw = scratch.get(_PARTY_AVOID_SKIP_KEY)
+    if not raw:
+        return set()
+    return {(int(x), int(y)) for x, y in raw}
+
+
+def _store_party_avoid_skip(
+    blackboard: object | None,
+    tiles: set[tuple[int, int]],
+) -> None:
+    scratch = getattr(blackboard, "scratch", None)
+    if not isinstance(scratch, dict):
+        return
+    if not tiles:
+        scratch.pop(_PARTY_AVOID_SKIP_KEY, None)
+        return
+    ordered = sorted(tiles)
+    if len(ordered) > _PARTY_AVOID_SKIP_CAP:
+        ordered = ordered[-_PARTY_AVOID_SKIP_CAP:]
+    scratch[_PARTY_AVOID_SKIP_KEY] = ordered
+
+
+def refine_party_body_click(
+    terrain: TerrainMap,
+    origin: WorldOrigin,
+    goal: tuple[int, int],
+    bodies: set[tuple[int, int]],
+    planned: BodyClick,
+    blackboard: object | None,
+    *,
+    max_hop: int | None = None,
+    cluster: int | None = None,
+    coarse: object | None = None,
+    portal_graph: object | None = None,
+    force_flat: bool = False,
+    sticky_path: list[tuple[int, int]] | tuple[tuple[int, int], ...] | None = None,
+) -> BodyClick:
+    """Party: if the hop is already beside the body, click another area now.
+
+    Solo returns ``planned`` unchanged. A distant hop clears the skip set.
+    An already-here aside is blocked and the hop is planned once more so
+    the same tile is not hammered until confined teleport.
+    """
+    if not _party_click_ring(blackboard) or planned.click is None:
+        return planned
+    sx, sy = int(origin.x), int(origin.y)
+    click = (int(planned.click[0]), int(planned.click[1]))
+    if tile_chebyshev(sx, sy, click[0], click[1]) > int(PARTY_ALT_ARRIVE_TILES):
+        _store_party_avoid_skip(blackboard, set())
+        return planned
+    skip = _party_avoid_skip(blackboard)
+    skip.add(click)
+    _store_party_avoid_skip(blackboard, skip)
+    blocked = set(bodies) | skip
+    alt = plan_body_click(
+        terrain,
+        origin,
+        goal,
+        blocked,
+        max_hop=max_hop,
+        cluster=cluster,
+        coarse=coarse,
+        portal_graph=portal_graph,
+        force_flat=force_flat,
+        sticky_path=sticky_path,
+    )
+    if alt.click is None:
+        return BodyClick(
+            guide=list(planned.guide or alt.guide),
+            waypoint=planned.waypoint or alt.waypoint,
+            click=None,
+            note="party body nearby, no other area",
+        )
+    alt_click = (int(alt.click[0]), int(alt.click[1]))
+    if alt_click == click:
+        return BodyClick(
+            guide=list(alt.guide or planned.guide),
+            waypoint=alt.waypoint or planned.waypoint,
+            click=None,
+            note="party body nearby, no other area",
+        )
+    if tile_chebyshev(sx, sy, alt_click[0], alt_click[1]) <= int(
+        PARTY_ALT_ARRIVE_TILES
+    ):
+        # Still beside us — keep it only when it is a different tile so the
+        # walk can leave the pocket; skip that tile next time if it sticks.
+        skip.add(alt_click)
+        _store_party_avoid_skip(blackboard, skip)
+    else:
+        _store_party_avoid_skip(blackboard, set())
+    return BodyClick(
+        guide=list(alt.guide or planned.guide),
+        waypoint=alt.waypoint or planned.waypoint,
+        click=alt_click,
+        note="party body nearby, click other area",
+    )
+
+
 def classify_ground_reclick(
     moving: bool | None,
     last_click_at: float,
@@ -808,6 +915,7 @@ def apply_avoidance(
 __all__ = [
     "AVOID_RADIUS",
     "GROUND_RECLICK_S",
+    "PARTY_ALT_ARRIVE_TILES",
     "BodyClick",
     "apply_avoidance",
     "avoid_bodies",
@@ -821,5 +929,6 @@ __all__ = [
     "interim_waypoint",
     "plan_avoidance_click",
     "plan_body_click",
+    "refine_party_body_click",
     "travel_max_hop",
 ]
