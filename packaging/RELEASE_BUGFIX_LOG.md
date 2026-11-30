@@ -6,9 +6,10 @@
 규칙:
 
 1. 수정은 가능하면 **개발 소스**에 넣는다 (`Engine/`, `UI/`, `packaging/`).  
-2. `release/` 만 손으로 고치지 않는다. 다음 빌드(Stage 1→2→3→5→4)가 자동으로 포함해야 한다.  
+2. `release/` 만 손으로 고치지 않는다. 다음 **증분**(`INCREMENTAL_RELEASE.md`) 또는 Stage 1→2→3→5→4가 자동으로 포함해야 한다.  
 3. 재발을 `verify_*.py` 로 잡을 수 있으면 검증을 추가한다.  
-4. 이 로그에 ID / 증상 / 원인 / 수정 위치 / 검증 방법을 적는다.
+4. 이 로그에 ID / 증상 / 원인 / 수정 위치 / 검증 방법을 적는다.  
+5. 일상 상점 zip은 **pack-only** (unpack 없음). 다른 노트북 절차는 `INCREMENTAL_RELEASE.md`.
 
 ---
 
@@ -357,6 +358,32 @@ Install `cryptography` + `rfc8785` into repo `python\` and portable `python\`. `
 
 ### Fix
 `deny_globs`에 `**/tests/` 등 보강; `is_denied` mid-path `/**/` 지원; Stage4 직전 `prune_denied_from_portable`; compile 대상에서 deny 제외; analysis 팩에서 `*.new.dll`/`*.old.dll` 제외. Stage5/Stage4에서 **빈 폴더 붕괴**(`UserData/`·`python/` 제외). `analysis/bin`은 `realtime_monitor_full.exe`·`inventory_listen.exe`만 유지. `win32_prototypes.py`·`label_tables.json`은 런타임용으로 유지.
+
+---
+
+## RBF-012 — second-laptop release docs = pack-only incremental (2026-11-29)
+
+### 증상
+다른 PC에서 플레이북/README만 보면 unpack·`python\python.exe` 증분·매 빌드 `cek create`로 읽혀 상점 pack-only 재배포와 어긋남. Defender/`signeddrv.sys`·build CPython·decision log이 문서에 없음.
+
+### 원인
+문서가 legacy unpack 경로와 첫 CEK 생성 예시를 일상 경로처럼 서술함.
+
+### 수정 (문서)
+| 파일 | 내용 |
+|------|------|
+| `packaging/INCREMENTAL_RELEASE.md` | 다른 노트북 §0 준비 + §1 같은 CEK pack-only 체크리스트 |
+| `packaging/README.md` | 인덱스·Decisions·Stage 3/4/5를 pack-only 기준으로 |
+| `packaging/RELEASE_PLAYBOOK.md` | 서두 표 + §6/§13 증분 경로 |
+| `packaging/STAGE5_MMB2.md` | first CEK vs routine republish 분리 |
+| `packaging/SENSITIVE_ASSETS.md` | licensed zip = 두 팩 유지 |
+| `Engine/crypto/LICENSE_HANDBOOK.md` | packager 절 → INCREMENTAL + CEK |
+
+### 이후 릴리스에서 할 일
+새 빌드 노트북은 **`INCREMENTAL_RELEASE.md`만** 따른다. CEK 회전·Commercial Nuitka·unpack은 명시적 예외일 때만.
+
+### 재발 방지 규칙
+플레이북/README에 unpack을 기본으로 다시 쓰지 않는다. shop CEK id가 바뀌면 INCREMENTAL·LICENSE_HANDBOOK·README Stage 5 예시를 함께 고친다.
 
 ---
 

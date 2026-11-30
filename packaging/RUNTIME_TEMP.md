@@ -1,5 +1,7 @@
 # Runtime TEMP / pack wiring (Phase 1)
 
+Pack-only customer builds keep `data.pack` + `analysis_text.pack`. Operator steps: [`INCREMENTAL_RELEASE.md`](INCREMENTAL_RELEASE.md).
+
 ## Flow
 
 ```text

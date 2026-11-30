@@ -1,12 +1,15 @@
 # Manmabot V1 — Release playbook
 
-This is the document for the **first** customer folder. Follow it from top to bottom on the **updated product folder**. Do not paste that folder over an older tree, and do not invent extra packaging steps.
+This is the document for the **first** customer folder (or `--force-full`). Follow it from top to bottom on the **updated product folder**. Do not paste that folder over an older tree, and do not invent extra packaging steps.
 
-When `release\portable\ManmabotV1` already exists, do not run this full copy again. Stage 1 refuses to wipe it. Update that folder with [`INCREMENTAL_RELEASE.md`](INCREMENTAL_RELEASE.md). `--force-full` is only for a broken folder or a python/manifest change that the incremental updater cannot apply.
+When `release\portable\ManmabotV1` already exists, do **not** run this full copy again. Stage 1 refuses to wipe it. Everyday updates: [`INCREMENTAL_RELEASE.md`](INCREMENTAL_RELEASE.md). `--force-full` is only for a broken folder or a python/manifest change that the incremental updater cannot apply.
 
-The customer receives one folder: `release\portable\ManmabotV1`.  
-`Engine\data` in that folder is a normal directory (maps, catalog, cursors). It is **not** left as `data.pack`.  
-`Engine\analysis_text.pack` stays packed (MMB2: offset text **and** `analysis/dll/*.dll` + `.csv`). Contents materialize under `%TEMP%/manmabot_an_*` while the program runs (overlay), then remove on a normal exit. After ensure, `body_pose.refresh_offsets()` binds find anchors / action VFTs from that overlay — see `RUNTIME_TEMP.md` and RBF-008/009 in `RELEASE_BUGFIX_LOG.md`.
+| Customer shape | What ships | When |
+|----------------|------------|------|
+| **Licensed MMB2 (current shop)** | `Engine\data.pack` + `analysis_text.pack` + `Engine\BUILD.json` | Default. **No** `unpack_customer_data`. License: [`Engine/crypto/LICENSE_HANDBOOK.md`](../Engine/crypto/LICENSE_HANDBOOK.md) |
+| **Legacy / trial unpack** | Plain `Engine\data`, no `data.pack` | Only if you explicitly need a unpacked trial tree (this playbook §3 unpack steps) |
+
+`Engine\analysis_text.pack` always stays packed (MMB2: offset text **and** `analysis/dll/*.dll` + `.csv`). Contents materialize under `%TEMP%/manmabot_an_*` while the program runs (overlay), then remove on a normal exit. After ensure, `body_pose.refresh_offsets()` binds find anchors / action VFTs from that overlay — see `RUNTIME_TEMP.md` and RBF-008/009 in `RELEASE_BUGFIX_LOG.md`.
 
 ---
 
@@ -31,10 +34,12 @@ Locked choices:
 | Python in the customer folder | Bundled embeddable CPython 3.14, pruned |
 | Python that compiles | A full CPython 3.14 that has `include\Python.h` |
 | `Tools`, `Research`, `Docs`, `Others`, `.cursor`, `packaging` | Not shipped |
-| `Engine\data` | Real folder. `data.pack` is deleted before checksums |
+| `Engine\data` (licensed) | Left as `data.pack` + pin in `Engine\BUILD.json` |
+| `Engine\data` (legacy unpack only) | Real folder; `data.pack` deleted before checksums |
 | `Engine\analysis_text.pack` | Shipped (text+csv+dll). Plain packed files are not left in the zip |
 | Signing | Off, unless you set the sign variables yourself |
 | Game logic | Do not change login, movement, combat, or HP while releasing |
+| Routine driver | Full CPython via `MANMABOT_BUILD_PYTHON` (not portable `python\`) |
 
 ---
 
@@ -63,14 +68,17 @@ The updated tree must look like this. Names can differ inside `Engine` only if y
   Research\               excluded
 ```
 
-Check the bundled runtime:
+Check the bundled runtime and license deps:
 
 ```bat
 cd /d <product-root>
 python\python.exe -c "import sys; print(sys.version)"
+python\python.exe -c "import cryptography, rfc8785; print('license_deps_ok', cryptography.__version__)"
 ```
 
-The version line must start with `3.14`.
+The version line must start with `3.14`. Missing `cryptography`/`rfc8785` → customer License「요청 실패」(RBF-011).
+
+**Windows Defender:** add exclusions for `Drivers\SignedDriver` (and ideally the product root). Hashing `signeddrv.sys` often triggers PUA quarantine; restore from backup if missing and re-run Stage 4.
 
 ### 1.2 Build Python (not the bundled one)
 
@@ -243,40 +251,50 @@ Future installer / `data.pack` / Interception UX work is tracked in
 
 ## 3. Build commands
 
-Open **cmd** (not a one-line PowerShell `-c` string; quoting breaks). From the updated product root:
+Open **cmd** (not a one-line PowerShell `-c` string; quoting breaks). From the updated product root.
+
+**Licensed pack-only (shop default)** — keep both packs; do **not** unpack:
 
 ```bat
 cd /d <product-root>
 set MANMABOT_BUILD_PYTHON=C:\Users\<you>\AppData\Local\Python\pythoncore-3.14-64\python.exe
+set MANMABOT_CEK_ID=4d6dcda5-0ff2-490f-80c2-d4b8e365df4b
+set MANMABOT_SELLER_DATA=<product-root>\Seller\SellerData
 
-python\python.exe packaging\build_release.py --stage 0
-
+"%MANMABOT_BUILD_PYTHON%" packaging\build_release.py --stage 0
 python\python.exe packaging\verify_shims.py
 
-python\python.exe packaging\build_release.py --stage 1 --skip-python --no-checksums
+"%MANMABOT_BUILD_PYTHON%" packaging\build_release.py --stage 1 --skip-python --no-checksums
 python\python.exe packaging\verify_portable.py
 python\python.exe packaging\verify_shims.py --portable
 
-python\python.exe packaging\build_release.py --stage 2 --no-checksums
-python\python.exe packaging\verify_stage2.py
+"%MANMABOT_BUILD_PYTHON%" packaging\build_release.py --stage 2 --no-checksums
+"%MANMABOT_BUILD_PYTHON%" packaging\verify_stage2.py
 
-python\python.exe packaging\build_release.py --stage 3 --no-checksums
+"%MANMABOT_BUILD_PYTHON%" packaging\build_release.py --stage 3 --no-checksums
 
-python\python.exe packaging\build_release.py --stage 5 --no-checksums
-python\python.exe packaging\verify_stage5.py
+"%MANMABOT_BUILD_PYTHON%" packaging\build_release.py --stage 5 --no-checksums
+"%MANMABOT_BUILD_PYTHON%" packaging\verify_stage5.py
+REM confirm release\portable\ManmabotV1\Engine\BUILD.json lists data.pack + analysis_text.pack
 
-python\python.exe packaging\unpack_customer_data.py
-release\portable\ManmabotV1\python\python.exe packaging\smoke_portable.py
-
-python\python.exe packaging\build_release.py --stage 4 --skip-sign
-python\python.exe packaging\verify_checksums.py
+"%MANMABOT_BUILD_PYTHON%" packaging\build_release.py --stage 4 --skip-sign
+"%MANMABOT_BUILD_PYTHON%" packaging\verify_checksums.py
 ```
 
-Order is mandatory: **1 → 2 → 3 → 5 → unpack → smoke → 4**.
+Order: **1 → 2 → 3 → 5 → verify_stage5 → 4** (no unpack).
+
+**Legacy unpack only** — after `verify_stage5`, before Stage 4:
+
+```bat
+python\python.exe packaging\unpack_customer_data.py
+release\portable\ManmabotV1\python\python.exe packaging\smoke_portable.py
+```
+
+Then Stage 4. `verify_stage5` fails on purpose after unpack (`data.pack` gone).
 
 - `--no-checksums` on stages 1–5 avoids hashing a tree you are about to change.
 - `--skip-python` on Stage 1 is correct. Stage 3 copies the pruned runtime.
-- `verify_stage5.py` must run **before** unpack. After unpack it fails on purpose, because `Engine\data` is a real folder and `data.pack` is gone.
+- Prefer driving stages with `"%MANMABOT_BUILD_PYTHON%"` (same as incremental).
 - Stage 4 is last, so `SHA256SUMS` matches the folder you zip.
 - Do not run Stage 4 again after someone has launched the bot. A launch writes logs and bytecode, and those get hashed.
 
@@ -321,25 +339,27 @@ Stage 2 prints `development tree was not modified`. If a stage exits non-zero, s
 
 ## 4. Confirm the customer folder before you zip it
 
+### Licensed pack-only (shop — default)
+
 `release\portable\ManmabotV1` must contain:
 
 - `run.py`, `launcher_manmabot.py`, `ZF.bat`
-- `python\python.exe`
-- `Engine\data\catalog\skills_names.json`
-- `Engine\data\maps\<some map>\meta.yaml`
-- `Engine\analysis_text.pack`
+- `python\python.exe` (with importable `cryptography` + `rfc8785`)
+- `Engine\data.pack` **and** `Engine\analysis_text.pack`
+- `Engine\BUILD.json` (both packs listed under `packs`, correct `cek_id`)
 - `Engine\autologin\bot\bot2.py`
 - `Drivers\SignedDriver\signeddrv.sys`
 - `UI\` and `Engine\` `.pyd` files
 
 It must **not** contain:
 
-- `Engine\data.pack`
-- `Tools\`, `Research\`, `Docs\`, `Others\`, `.cursor\`, `packaging\`
+- Plain `Engine\analysis\dll\*.dll` or packed analysis `.csv` / `offsets.json` on disk
+- `Seller\`, `Tools\`, `Research\`, `Docs\`, `Others\`, `.cursor\`, `packaging\`
 - `UserData\accounts.json` or another PC’s logs, schedules, or trial data
-- a junction or symlink at `Engine\data`
 
-`run.py` still calls `ensure_packed_assets()`. With no `data.pack` and a real `Engine\data`, the data mount does nothing. Analysis text still comes from `analysis_text.pack`.
+### Legacy unpack only
+
+After `unpack_customer_data.py`: plain `Engine\data\catalog\skills_names.json` and map `meta.yaml` present; **`Engine\data.pack` gone**; `analysis_text.pack` still present.
 
 ---
 
@@ -359,15 +379,22 @@ Accounts are encrypted with Windows DPAPI for the user who saved them. Copying `
 
 ## 6. Later releases — changed files only
 
-After the first portable exists, update it. Do not run Stage 1 again. Stage 1 stops if that folder is already there.
+After the first portable exists, **stop using this playbook for routine drops.** Use [`INCREMENTAL_RELEASE.md`](INCREMENTAL_RELEASE.md) end-to-end (same CEK, build CPython driver, `verify_stage5`, `Docs/decision_change_log.md`).
+
+Minimum env (do **not** rotate CEK):
 
 ```bat
 cd /d <product-root>
-python\python.exe packaging\incremental_release.py --dry-run
-python\python.exe packaging\incremental_release.py
+set MANMABOT_CEK_ID=4d6dcda5-0ff2-490f-80c2-d4b8e365df4b
+set MANMABOT_SELLER_DATA=<product-root>\Seller\SellerData
+set MANMABOT_BUILD_PYTHON=<full-python-3.14\python.exe>
+"%MANMABOT_BUILD_PYTHON%" packaging\incremental_release.py --dry-run
+"%MANMABOT_BUILD_PYTHON%" packaging\incremental_release.py
+"%MANMABOT_BUILD_PYTHON%" packaging\verify_stage5.py
 ```
 
-The updater hashes the source files that would ship, including gitignored `*.png`, `*.dll`, `*.exe`, and `*.bat`. `git diff` is not used. A changed file is copied, or compiled when it is a Nuitka module. Unchanged `.pyd` files stay. Details: `packaging\INCREMENTAL_RELEASE.md`.
+Do **not** drive incremental with portable `python\python.exe` (libcrypto lock during python recopy).  
+The updater hashes shippable sources including gitignored `*.png` / `*.dll` / `*.sys`. Unchanged `.pyd` stay. Incremental already finishes with Stage 4.
 
 `--force-full` on Stage 1 deletes the customer folder and starts the first-release copy again. Use it only when the portable folder is missing or unusable, or when the bundled `python\` layout or the compile/deny manifests change in a way the updater reports it cannot apply. Throwing the folder away is:
 
@@ -440,7 +467,9 @@ If the layout matches section 1, do not edit these.
 
 **torch imports inside the portable.** Stage 3 did not run. Run it.
 
-**Customer sees `FileNotFoundError` for `Engine\data\catalog\skills_names.json`.** `data.pack` was left in place and the plain folder was not restored, or the copy dropped `Engine\data`. Run `unpack_customer_data.py` and confirm the json file is on disk. Do not tell them the folder appears only after launch.
+**Customer sees `FileNotFoundError` for `Engine\data\catalog\skills_names.json`.**  
+- **Pack-only (shop):** expected until `ensure_packed_assets()` mounts `data.pack`. Confirm `Engine\data.pack` + `BUILD.json` exist and the license ticket is applied. Do not unpack for shop zips.  
+- **Legacy unpack tree:** `data.pack` was left in place without a plain folder. Run `unpack_customer_data.py` and confirm the json is on disk.
 
 **Checksum verify fails right after a manual test launch.** You hashed a folder the bot had already written into, or you changed files after Stage 4. Delete runtime junk (`UserData\logs`, `UserData\autologin_runs`, new `__pycache__`) only if you created it, then run Stage 4 once more. Do not hash a tree the customer has used.
 
@@ -468,30 +497,38 @@ Or `MANMABOT_SIGN_THUMBPRINT` instead of a PFX. Optional: `MANMABOT_SIGNTOOL`, `
 1. Change the development source (`Engine`, `UI`, or `packaging`). Do not patch only `release\`.
 2. Add an `RBF-00N` entry to `packaging\RELEASE_BUGFIX_LOG.md` (symptom, cause, files, how to verify).
 3. Extend `verify_portable.py`, `verify_stage2.py`, `verify_stage5.py`, or `smoke_portable.py` if the failure can be detected without the game.
-4. Rebuild with section 6. The next person should not need a manual file swap.
+4. Rebuild with [`INCREMENTAL_RELEASE.md`](INCREMENTAL_RELEASE.md) (or §6). The next person should not need a manual file swap.
+5. Record the rerelease in `Docs\decision_change_log.md` (`build_id`, CEK, consent).
 
 ---
 
 ## 13. Printable checklist
 
+### A. Everyday licensed rerelease (other laptop) — prefer this
+
+Follow [`INCREMENTAL_RELEASE.md`](INCREMENTAL_RELEASE.md) §0–§1. Short form:
+
+- [ ] `Seller\SellerData` present; CEK `4d6dcda5-…` (no `cek create`)
+- [ ] `MANMABOT_BUILD_PYTHON` = full 3.14; drive incremental with it (not portable python)
+- [ ] Repo `python\` imports `cryptography` + `rfc8785`
+- [ ] Defender exclusion for `Drivers\SignedDriver`; `signeddrv.sys` present
+- [ ] dry-run → `incremental_release.py` → `verify_stage5` → open `Engine\BUILD.json` (both packs)
+- [ ] Zip only `release\portable\ManmabotV1`; log entry in `Docs\decision_change_log.md`
+
+### B. First full build / `--force-full`
+
 - [ ] Updated folder was not pasted over an older product folder
-- [ ] `packaging\` copied, including this file, `unpack_customer_data.py`, and `smoke_portable.py`
-- [ ] `asset_pack.py`, `asset_pack_format.py`, `asset_store.py` copied
-- [ ] `run.py`, `player_monitor.py`, `pipe_client.py`, `paths.py`, `flow_layout.py` merged, not blindly replaced
-- [ ] `python\python.exe` is 3.14
-- [ ] `MANMABOT_BUILD_PYTHON` is full 3.14 with `Python.h`, Nuitka installed, MSVC or MinGW available
-- [ ] Stage 0 OK
-- [ ] `verify_shims` OK (dev tree)
-- [ ] Stage 1 and `verify_portable` OK
-- [ ] `verify_shims --portable` OK
-- [ ] Stage 2 and `verify_stage2` OK
+- [ ] `packaging\` present (playbook, incremental doc, verify scripts)
+- [ ] `python\python.exe` is 3.14 + license deps import OK
+- [ ] `MANMABOT_BUILD_PYTHON` is full 3.14 with `Python.h`, Nuitka, MSVC
+- [ ] `MANMABOT_CEK_ID` + `MANMABOT_SELLER_DATA` set
+- [ ] Stage 0 / `verify_shims` / Stage 1 / `verify_portable` OK
+- [ ] Stage 2 / `verify_stage2` OK
 - [ ] Stage 3 OK (`runtime import verify OK`)
-- [ ] Stage 5 and `verify_stage5` OK **before** unpack
-- [ ] `unpack_customer_data.py` OK (`data.pack` gone, `Engine\data` present)
-- [ ] `smoke_portable.py` prints `SMOKE OK`
-- [ ] Stage 4 `--skip-sign` and `verify_checksums` OK
-- [ ] Zip is only `release\portable\ManmabotV1`
-- [ ] No accounts, logs, Tools, or Research in that zip
+- [ ] Stage 5 / `verify_stage5` OK; `Engine\BUILD.json` has both packs
+- [ ] **Licensed:** skip unpack; Stage 4 `--skip-sign`
+- [ ] **Legacy unpack only:** `unpack_customer_data` + `smoke_portable` then Stage 4
+- [ ] Zip is only `release\portable\ManmabotV1` (no Seller / Tools / Research / accounts)
 
 ---
 
@@ -506,7 +543,7 @@ Or `MANMABOT_SIGN_THUMBPRINT` instead of a PFX. Optional: `MANMABOT_SIGNTOOL`, `
 | `packaging\compile_inplace.py` | Stage 2 |
 | `packaging\prune_python.py` | Stage 3 |
 | `packaging\pack_assets.py` | Stage 5 |
-| `packaging\unpack_customer_data.py` | Restore `Engine\data`, delete `data.pack` |
+| `packaging\unpack_customer_data.py` | Legacy only: restore plain `Engine\data`, delete `data.pack` |
 | `packaging\smoke_portable.py` | Local portable check, no game login |
 | `packaging\verify_portable.py` | After Stage 1 |
 | `packaging\verify_shims.py` | Keep-scripts / `__init__.py` stay thin (§2.6) |

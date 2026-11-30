@@ -1,5 +1,6 @@
 # Decision change log
 
+<<<<<<< HEAD
 ## 2026-11-28 — party: body on click line → other area immediately
 
 Intent: In party, a search/travel/loot hop that stepped aside next to a member kept re-clicking the same adjacent tile (arrive ≤1 → replan same aside) until confined teleport. Recognize a body-blocked / already-here aside immediately and click another area; search/loot follow use the same party player ring as travel so a member sprite on the line drops the hop at once.
@@ -7,6 +8,23 @@ Shared: `refine_party_body_click`, search `_follow_body_click`, loot `_loot_clic
 Affects: party search / travel / loot ground hops when a living player blocks or sits beside the aside. Solo centers-only clicks unchanged.
 Consent: user (`impl` — party must recognize body clicking immediately and click other area).
 Result: `test_party_click_ring` (search drop + refine other area + solo keep). Not run in the Windows game.
+=======
+## 2026-11-29 — Release docs for second-laptop packing (pack-only)
+
+Intent: Handbook/playbook match current shop rerelease so another laptop can pack without tribal knowledge.
+Shared: docs only — `INCREMENTAL_RELEASE.md` (primary checklist), `README.md`, `RELEASE_PLAYBOOK.md`, `STAGE5_MMB2.md`, `SENSITIVE_ASSETS.md`, `RUNTIME_TEMP.md`, `LICENSE_HANDBOOK.md`, RBF-012. No login/move/combat/HP code edits.
+Affects: operators following packaging docs (same CEK `4d6dcda5-…`, build CPython driver, no unpack, Defender/`signeddrv`, decision log).
+Consent: user (update handbook for other-laptop release).
+Result: docs published in-tree; next rerelease still uses incremental + verify_stage5 as before.
+
+## 2026-11-28 — Customer rerelease (analysis v41 + party/websocket, same CEK)
+
+Intent: Ship analysis registry v41 / 26.11.27.2001 DLLs plus party march/loot/passage, websocket/LAN, and related decision/move `.pyd`s into pack-only portable without rotating CEK.
+Shared: `incremental_release` (build CPython) + MMB2 `analysis_text.pack` rebuild + `data.pack` republish + Stage4. Compiled ~44 modules (party, websocket×6, `bot_controller`, `body_pose`, `mode_actions`/`mode_ticks`/`unstick`, pathfinding/world_nav, party UI). Login/`hp_actions`/crypto sources unchanged.
+Affects: customer portable packs / `.pyd`; party + some decision/move behavior as already consented in 11-28 entries.
+Consent: user approved rerelease plan (“yes”).
+Result: `build_id` `817c54c5-…`, CEK `4d6dcda5-…`, analysis_text 36 files, `verify_stage5` OK, Stage4 OK, portable `cryptography`/`rfc8785` OK, `signeddrv.sys` present, no plaintext analysis dll/csv.
+>>>>>>> a5f79c1 (update handbook & documentation of release/pack to be the most updated version)
 
 ## 2026-11-28 — clear formation_path when walk ends; release stale at_slot
 

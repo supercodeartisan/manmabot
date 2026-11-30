@@ -74,8 +74,20 @@ Seller does **not** need `tpm.msc` steps for Soft-fallback builds; those were fo
 
 ## Release note for packagers
 
-After changing `Engine/crypto/device_key.py` (or license UI), run an **incremental release** so portable `.pyd` picks up the Soft-fallback policy before the next customer zip.
+**Everyday rerelease on any laptop:** follow [`packaging/INCREMENTAL_RELEASE.md`](../../packaging/INCREMENTAL_RELEASE.md) (same CEK, build CPython driver, pack-only zip, `verify_stage5`, decision log). Do **not** run `cek create` unless you intentionally start a new epoch.
+
+Current shop CEK (reuse):
+
+```bat
+set MANMABOT_CEK_ID=4d6dcda5-0ff2-490f-80c2-d4b8e365df4b
+set MANMABOT_SELLER_DATA=<product-root>\Seller\SellerData
+set MANMABOT_BUILD_PYTHON=<full-python-3.14\python.exe>
+```
+
+After changing `Engine/crypto/device_key.py` (or license UI), run that incremental so portable `.pyd` picks up Soft-fallback before the next customer zip.
 
 Embeddable `python\` must include **`cryptography`** and **`rfc8785`** (`Engine/requirements.txt`). Without them the License window fails with `No module named 'cryptography'` on「요청 파일 만들기」(RBF-011). Stage 3 / python recopy `verify_runtime_imports` checks both.
 
-Pack-only customer builds also need `MANMABOT_CEK_ID` + `MANMABOT_SELLER_DATA` so Stage 5 / incremental keep **both** packs in `BUILD.json` (carry-forward when only one side rebuilds). Confirm with `packaging\verify_stage5.py`. Details: `packaging\RELEASE_PLAYBOOK.md`, `SENSITIVE_ASSETS.md`, `RUNTIME_TEMP.md`, RBF-008…010 in `RELEASE_BUGFIX_LOG.md`.
+`MANMABOT_CEK_ID` + `MANMABOT_SELLER_DATA` keep **both** packs in `Engine\BUILD.json` (carry-forward when only one side rebuilds). Confirm with `packaging\verify_stage5.py` and by opening `BUILD.json`. Details: `packaging\STAGE5_MMB2.md`, `SENSITIVE_ASSETS.md`, `RUNTIME_TEMP.md`, RBF-008…012 in `RELEASE_BUGFIX_LOG.md`.
+
+Copy **`Seller\SellerData`** to the other build laptop (securely). Never put it inside the customer zip.
