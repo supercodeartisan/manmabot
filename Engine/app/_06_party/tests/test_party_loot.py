@@ -239,6 +239,25 @@ def test_party_focus_clear_opens_window_without_local_farming() -> None:
         fighting_now=False,
         march_go=True,
     )
+    # Live ticks use kind=march; window must still open loot.
+    assert party_can_loot_now(
+        loot_own=False,
+        designated_loot=False,
+        window_open=True,
+        kind="march",
+        approaching=False,
+        fighting_now=False,
+        march_go=True,
+    )
+    assert not party_can_loot_now(
+        loot_own=False,
+        designated_loot=False,
+        window_open=False,
+        kind="march",
+        approaching=False,
+        fighting_now=False,
+        march_go=True,
+    )
     origin = SimpleNamespace(x=10, y=10)
     other = SimpleNamespace(loot_own="OTHER", loot_contrib=0)
 

@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — march yields to loot window; stuck hop skip-past
+
+Intent: Mage still never looted while `kind=march` (focus clear opened the window but `party_can_loot_now` only allowed hold/follow). Allow loot when `window_open` and kind is `march`. Periodic ~1s “stops” were the same march hop re-clicked after `FOLLOW_HOP_START_S` with no walk — treat that like a refused hop and skip past along the polyline. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.
+Shared: `party_can_loot_now`, `plan_march_path_hop`. join_map/assist/buff still block loot; skip-past only when standing past grace on the same hop (or click_failed).
+Affects: party post-kill loot during formation march; stuck march re-clicks.
+Consent: user (`yes` after march-loot + stuck-hop plan).
+Result: `test_party_loot` march+window + `test_formation_march` standing skip-past. Not run in the Windows game.
+
 ## 2026-11-29 — party loot: focus clear window + loot soft hop
 
 Intent: Responsible mage looked like it never looted. Role was correct; OTHER piles need the post-kill window, but follow-only seats often never see local AttackAction so `leader_farming` never edged. Wire `party_focus clear` now opens the window; settle length 5s→8s. Loot hops that die on the party player ring get the same centers-only soft hop as world_nav. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.

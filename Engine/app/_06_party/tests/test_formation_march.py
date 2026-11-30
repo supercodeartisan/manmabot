@@ -1136,6 +1136,32 @@ def test_march_click_failed_steps_past_the_blocked_hop():
     assert hop[0] > blocked[0]
 
 
+def test_march_standing_past_grace_steps_past_the_same_hop(monkeypatch):
+    """Same hop re-clicked every ~1s with no walk must skip past."""
+    from app._06_party.follow import FOLLOW_HOP_START_S
+    from app._06_party.intents import plan_march_path_hop
+
+    tiles = [(10 + i, 10) for i in range(10)]
+    path = _march(tiles, cursor=8)
+    origin = SimpleNamespace(x=10, y=10)
+    stuck = (14, 10)
+    monkeypatch.setattr("app._06_party.intents._body_moving", lambda: False)
+    _intent, goal, detail, hop = plan_march_path_hop(
+        origin,
+        path,
+        (18, 10),
+        previous_progress=0,
+        previous_hop=stuck,
+        hop_age_s=float(FOLLOW_HOP_START_S),
+        click_failed=False,
+    )
+    assert str(detail).startswith("march")
+    assert goal == (18, 10)
+    assert hop is not None
+    assert hop != stuck
+    assert hop[0] > stuck[0]
+
+
 def test_leaving_travel_clears_the_shared_path() -> None:
     """Farm/search after a walk must clear so members do not sit at_slot."""
     share = MarchShare()

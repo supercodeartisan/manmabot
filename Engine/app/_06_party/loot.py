@@ -280,12 +280,23 @@ def party_can_loot_now(
 ) -> bool:
     """True when this tick may take a pile.
 
-    A formation ``march go`` yields to loot while the post-fight window is
-    open. Outside that window, ordinary loot still stops when the hop is due.
+    A formation ``march`` / ``march go`` yields to loot while the post-fight
+    window is open (policy kind is often ``march``, not ``follow``). Outside
+    that window, ordinary loot still stops when the hop is due.
     """
     if loot_own is None:
         return False
     if designated_loot and window_open:
+        return True
+    kind_s = str(kind or "")
+    # Live member ticks use kind=march; march_go alone never reached this
+    # when party_may_start_loot only allowed hold/follow.
+    if (
+        window_open
+        and kind_s == "march"
+        and not approaching
+        and not fighting_now
+    ):
         return True
     if not party_may_start_loot(kind, allowed=True):
         return False
