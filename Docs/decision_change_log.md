@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-30 — party world_nav: centers-only bodies (no 8-ring)
+
+Intent: After talking-scroll land at a crowded inn, party `party_player_ring` (center+8) blocked travel plan/execute (`no safe click` / `click withheld reason=line`) for ~13s then unstick F12 TP. Soft nudge only helped when click was None; execute used the same ring. Use living centers only while `travel_purpose=world_nav` (join/schedule walks) for both plan and execute; keep the 8-ring for farm follow/search/loot. Failed ground clicks already drop the hop for replan. Solo unchanged.
+Shared: `party_ring_active`, `click_bodies`, `party_moving_line_bodies`, travel/search `_follow_body_click`.
+Affects: party world_nav leave from crowded lands; farm sprite-avoid ring unchanged.
+Consent: user (`sure, go ahead` after clean world_nav centers-only plan).
+Result: `test_party_click_ring` world_nav centers + moving-line. Not run in the Windows game.
+
 ## 2026-11-29 — member follow: replan hop when leader steps
 
 Intent: While chasing, member held `follow_in_transit` on a short 2/5-tile hop until it finished, so the leader kept walking and the member looked frozen between clicks. When `leader_stepped` and walk is still outside `stop_tiles`, drop the pending hop and click toward the live leader. Leader side, click lengths (2/5), stop_tiles, assist, march unchanged.

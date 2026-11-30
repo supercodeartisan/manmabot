@@ -136,6 +136,21 @@ def _party_click_ring(blackboard: object | None) -> bool:
     return isinstance(scratch, dict) and bool(scratch.get("party_player_ring"))
 
 
+def party_ring_active(blackboard: object | None) -> bool:
+    """True when party expands each player center to the eight neighbors.
+
+    ``world_nav`` (join / schedule walks out of a crowded land) keeps living
+    centers only — same as solo — so plan and execute share one body model.
+    Farm follow, search, and loot keep the ring so clicks stay off sprites.
+    """
+    if not _party_click_ring(blackboard):
+        return False
+    purpose = str(getattr(blackboard, "travel_purpose", "") or "")
+    if purpose == "world_nav":
+        return False
+    return True
+
+
 def _living_player_centers(
     state: object,
     origin: WorldOrigin,
@@ -200,15 +215,35 @@ def click_bodies(
 ) -> set[tuple[int, int]]:
     """Body tiles for one click.
 
-    Solo keeps each living center. A party session also closes the eight
-    tiles that touch a player's center, so the click is not on that sprite.
+    Solo keeps each living center. Party farm/loot also closes the eight
+    tiles that touch a player's center. Party ``world_nav`` stays on centers
+    only so crowded landings can walk out with the same rule at execute.
     """
     tiles = collect_body_tiles(state, origin) if state is not None else set()
-    if state is None or not _party_click_ring(blackboard):
+    if state is None or not party_ring_active(blackboard):
         return tiles
     tiles |= player_click_tiles(state, origin)
     tiles.discard((int(origin.x), int(origin.y)))
     return tiles
+
+
+def party_moving_line_bodies(
+    state: object | None,
+    origin: WorldOrigin,
+    blackboard: object | None,
+) -> set[tuple[int, int]] | None:
+    """Bodies that close a walking party's ground-click line.
+
+    ``None`` means skip the mid-walk body check (solo). Farm uses the
+    player ring; ``world_nav`` uses living player centers only.
+    """
+    if not _party_click_ring(blackboard):
+        return None
+    if state is None:
+        return set()
+    if party_ring_active(blackboard):
+        return player_click_tiles(state, origin)
+    return _living_player_centers(state, origin)
 
 
 def _cell_blocked(
@@ -1091,6 +1126,8 @@ __all__ = [
     "refine_party_body_click",
     "party_crowded_soft_hop",
     "world_nav_crowded_nudge",
+    "party_ring_active",
+    "party_moving_line_bodies",
     "WORLD_NAV_CROWDED_NUDGE_HOP",
     "travel_max_hop",
 ]

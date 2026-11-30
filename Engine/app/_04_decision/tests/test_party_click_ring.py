@@ -62,6 +62,54 @@ def test_party_click_closes_the_tiles_touching_a_player() -> None:
     assert (15, 10) not in tiles
 
 
+def test_world_nav_party_click_keeps_centers_only() -> None:
+    origin = WorldOrigin(x=10, y=10)
+    board = _Board(True)
+    board.travel_purpose = "world_nav"
+    tiles = click_bodies(_State(), origin, board)
+    assert (11, 11) in tiles
+    assert (14, 10) in tiles
+    assert (12, 11) not in tiles
+    assert (15, 10) not in tiles
+
+
+def test_world_nav_moving_line_ignores_player_ring(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app._04_decision.behaviors.travel import _follow_body_click
+
+    board = SimpleNamespace(
+        scratch={"party_player_ring": True},
+        travel_purpose="world_nav",
+        world_origin=WorldOrigin(x=10, y=10),
+        travel_hop_active=True,
+        travel_destination=(12, 10),
+        nav_waypoint=(12, 10),
+        travel_unstick_active=False,
+        travel_click_at=0.0,
+    )
+    monkeypatch.setattr("app._05_action.body_pose.body_is_moving", lambda: True)
+
+    def _emit(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(
+        "app._04_decision.behaviors.travel._emit_click",
+        _emit,
+    )
+    ok = _follow_body_click(
+        board,
+        _State(),
+        _Open(),
+        (12, 10),
+        reason="world nav walk",
+        priority=0.5,
+    )
+    # Player ring would close (12,10); centers-only leaves the line open.
+    assert ok is True
+    assert board.travel_hop_active is True
+
+
 class _Open:
     def is_walkable(self, _x, _y):
         return True
@@ -75,8 +123,10 @@ def test_a_moving_party_click_drops_when_the_line_hits_a_player(monkeypatch) -> 
 
     from app._04_decision.behaviors.travel import _follow_body_click
 
+    # Farm travel (no world_nav purpose): ring still closes the line.
     board = SimpleNamespace(
         scratch={"party_player_ring": True},
+        travel_purpose=None,
         world_origin=WorldOrigin(x=10, y=10),
         travel_hop_active=True,
         travel_destination=(12, 10),

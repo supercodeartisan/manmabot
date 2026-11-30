@@ -264,7 +264,7 @@ def _follow_body_click(
         classify_ground_reclick,
         click_bodies,
         click_clear,
-        player_click_tiles,
+        party_moving_line_bodies,
     )
     from app._04_decision.pathfinding import waypoint_to_content
     from app._05_action.body_pose import body_is_moving
@@ -272,8 +272,9 @@ def _follow_body_click(
     origin = blackboard.world_origin
     start = (int(origin.x), int(origin.y))
     moving = body_is_moving()
-    if moving is True and blackboard.scratch.get("party_player_ring"):
-        blocked = player_click_tiles(state, origin) if state is not None else set()
+    # Search is farm work: ring stays. world_nav is not a search purpose.
+    if moving is True:
+        blocked = party_moving_line_bodies(state, origin, blackboard)
     elif moving is not True:
         blocked = click_bodies(state, origin, blackboard) if state is not None else set()
     else:

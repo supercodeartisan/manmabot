@@ -558,7 +558,7 @@ def _follow_body_click(
         classify_ground_reclick,
         click_bodies,
         click_clear,
-        player_click_tiles,
+        party_moving_line_bodies,
     )
     from app._05_action.body_pose import body_is_moving
 
@@ -568,8 +568,9 @@ def _follow_body_click(
     _watch_hop_motion(blackboard, moving)
     # A walk already moving is left alone for monsters. A party member who
     # steps onto the click line is not clicked again; the next plan steps aside.
-    if moving is True and blackboard.scratch.get("party_player_ring"):
-        blocked = player_click_tiles(state, origin) if state is not None else set()
+    # world_nav uses centers only (same as click_bodies); farm keeps the ring.
+    if moving is True:
+        blocked = party_moving_line_bodies(state, origin, blackboard)
     elif moving is not True:
         blocked = click_bodies(state, origin, blackboard)
     else:
