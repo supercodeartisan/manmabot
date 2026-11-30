@@ -326,12 +326,16 @@ def plan_avoidance_click(
         return None
 
     hop = max(1, int(max_hop))
+    # Prefer the farthest hop that still closes on the waypoint. A clear
+    # reverse pocket (e.g. back into an inn) is not a body-avoid step.
     for tile in reversed(path[1:]):
         if tile_chebyshev(sx, sy, tile[0], tile[1]) > hop:
             continue
         if not _in_click_region(origin, tile):
             continue
-        if click_clear(terrain, bodies, start, tile):
+        if not click_clear(terrain, bodies, start, tile):
+            continue
+        if _click_closes_on_goal(start, tile, goal_tile):
             return tile
     return None
 
@@ -522,7 +526,8 @@ def choose_body_click(
     The farthest guide tile inside the hop is the click when that client
     line is clear. A living body off the line leaves the click there.
     A body or wall on that hop steps aside. A shorter tile in front of
-    the body is not used.
+    the body is not used. An aside that moves farther from ``waypoint``
+    is rejected so the body is not turned around into a pocket.
     """
     # Farthest legal hop on the guide, ignoring bodies. Walls still close it.
     # A body on that same hop must sidestep, not stop on the tile before it.
@@ -557,11 +562,35 @@ def choose_body_click(
     if click is None:
         return None, "window has no safe click"
     click = (int(click[0]), int(click[1]))
+    on_guide = click == waypoint or click in _guide_through(
+        guide, start, waypoint
+    ) or click in {(int(x), int(y)) for x, y in guide}
+    if not on_guide and not _click_closes_on_goal(start, click, waypoint):
+        # Reverse aside (e.g. inn courtyard). Block it once and try again.
+        blocked = set(bodies)
+        blocked.add(click)
+        alt = plan_avoidance_click(
+            terrain,
+            origin,
+            guide,
+            waypoint,
+            blocked,
+            max_hop=int(max_hop),
+        )
+        if (
+            alt is not None
+            and _click_allowed(terrain, origin, start, alt, blocked, max_hop)
+            and _click_closes_on_goal(start, alt, waypoint)
+        ):
+            click = (int(alt[0]), int(alt[1]))
+            on_guide = click == waypoint or click in _guide_through(
+                guide, start, waypoint
+            ) or click in {(int(x), int(y)) for x, y in guide}
+        else:
+            return None, "body aside does not close on the waypoint"
     if click == waypoint:
         note = "line is clear, click is the guide waypoint"
-    elif click in _guide_through(guide, start, waypoint) or click in {
-        (int(x), int(y)) for x, y in guide
-    }:
+    elif on_guide:
         note = "line is clear, click is the hop toward the waypoint"
     else:
         note = "a body blocks the guide line, click steps aside"
@@ -736,13 +765,12 @@ def refine_party_body_click(
     force_flat: bool = False,
     sticky_path: list[tuple[int, int]] | tuple[tuple[int, int], ...] | None = None,
 ) -> BodyClick:
-    """Party: replace a stuck body-aside with another click toward the goal.
+    """Party: replace a stuck or reverse body-aside with a goal-closing click.
 
     Solo returns ``planned`` unchanged. A clear guide hop (even one tile
-    away) is left alone — that is a normal step through a door, not a
-    stuck aside. Only an already-here ``steps aside`` click is blocked and
-    replanned. The alternate must close on ``goal``; a reverse pocket
-    (e.g. back into an inn) is rejected so the body is not turned around.
+    away) is left alone. An already-here ``steps aside``, or an aside that
+    moves farther from ``goal``, is blocked and replanned. The alternate
+    must close on ``goal``; a reverse pocket is rejected.
     """
     if not _party_click_ring(blackboard) or planned.click is None:
         return planned
@@ -754,8 +782,9 @@ def refine_party_body_click(
     note = str(planned.note or "")
     aside = "steps aside" in note
     here = tile_chebyshev(sx, sy, click[0], click[1]) <= int(PARTY_ALT_ARRIVE_TILES)
-    if not aside or not here:
-        # Forward guide hop, or an aside still worth walking out.
+    reverse = aside and not _click_closes_on_goal(start, click, goal_tile)
+    if not aside or (not here and not reverse):
+        # Forward guide hop, or a closing aside still worth walking out.
         if tile_chebyshev(sx, sy, click[0], click[1]) > int(PARTY_ALT_ARRIVE_TILES):
             _store_party_avoid_skip(blackboard, set())
         return planned

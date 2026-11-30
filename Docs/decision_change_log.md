@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — body aside must close on the waypoint
+
+Intent: Party door exits turned around because body-avoid picked any clear hop, including reverse pockets (e.g. `(661,1255)` away from `(675,1247)`). `plan_avoidance_click` / `choose_body_click` now keep only asides that close on the interim waypoint; a reverse aside is blocked once and retried, else no click. Party refine also replans reverse asides at any distance, not only ≤1. Solo uses the same choose/plan path (safer); party ring unchanged.
+Shared: `plan_avoidance_click`, `choose_body_click`, `refine_party_body_click`, `_click_closes_on_goal`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: travel/search/loot hops when a body blocks the guide. Party ring still expands player tiles.
+Consent: user (`수정하라` after solo-vs-party / reverse-aside check).
+Result: `test_party_click_ring` (reject reverse aside). Not run in the Windows game.
+
 ## 2026-11-29 — party refine: keep forward hops; reject reverse asides
 
 Intent: Party `refine_party_body_click` treated any ≤1 hop as a stuck aside, so a clear door-front tile `(666,1248)` was blocked and replanned into the inn `(662,1250)`. Only an already-here `steps aside` click is refined; the alternate must close on the travel goal (no reverse pocket).
