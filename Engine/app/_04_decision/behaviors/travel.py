@@ -889,6 +889,7 @@ def emit_travel_hop(
         click_bodies,
         plan_body_click,
         refine_party_body_click,
+        world_nav_crowded_nudge,
     )
     from app._04_decision.clickgap import note_hold
     from app._04_decision.patrol import PURPOSE_PATROL, clear_patrol_click_block
@@ -921,6 +922,17 @@ def emit_travel_hop(
         force_flat=short_walk,
         sticky_path=sticky,
     )
+    if planned.click is None and planned.guide:
+        planned = world_nav_crowded_nudge(
+            terrain,
+            origin,
+            goal,
+            planned,
+            state,
+            blackboard,
+            force_flat=short_walk,
+            sticky_path=sticky,
+        )
     from app._04_decision.behaviors.unstick import note_confined_planned_avoid
 
     note_confined_planned_avoid(blackboard, planned, bodies)

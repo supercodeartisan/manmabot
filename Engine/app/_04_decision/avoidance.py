@@ -24,6 +24,9 @@ AVOID_RADIUS = 10
 # Party: a click already within this band is treated as "here" — replan
 # to another tile instead of hammering the same aside next to a body.
 PARTY_ALT_ARRIVE_TILES = 1
+# Party world_nav (join_map): when the full player ring leaves no safe
+# click, retry with living centers only and this short hop.
+WORLD_NAV_CROWDED_NUDGE_HOP = 2
 _PARTY_AVOID_SKIP_KEY = "party_avoid_skip"
 _PARTY_AVOID_SKIP_CAP = 16
 
@@ -858,6 +861,67 @@ def refine_party_body_click(
     )
 
 
+def world_nav_crowded_nudge(
+    terrain: TerrainMap,
+    origin: WorldOrigin,
+    goal: tuple[int, int],
+    planned: BodyClick,
+    state: object | None,
+    blackboard: object | None,
+    *,
+    force_flat: bool = False,
+    sticky_path: list[tuple[int, int]] | tuple[tuple[int, int], ...] | None = None,
+) -> BodyClick:
+    """Party world_nav: short centers-only hop when the ring left no click.
+
+    Join_map travel keeps the party player 8-ring so hops do not land on a
+    sprite. In a crowded meet that ring can fill the window
+    (``window has no safe click`` / ``party body nearby, no other area``)
+    while A* still has a guide. Soften to living centers only and a short
+    hop so the body can inch past the crowd. Reverse asides stay rejected.
+    Non-world_nav and solo leave ``planned`` unchanged.
+    """
+    if planned.click is not None or not planned.guide:
+        return planned
+    if getattr(blackboard, "travel_purpose", None) != "world_nav":
+        return planned
+    if not _party_click_ring(blackboard):
+        return planned
+    sx, sy = int(origin.x), int(origin.y)
+    start = (sx, sy)
+    goal_tile = (int(goal[0]), int(goal[1]))
+    soft = collect_body_tiles(state, origin) if state is not None else set()
+    soft |= _party_avoid_skip(blackboard)
+    soft.discard(start)
+    nudge_hop = min(int(travel_max_hop()), int(WORLD_NAV_CROWDED_NUDGE_HOP))
+    nudged = plan_body_click(
+        terrain,
+        origin,
+        goal_tile,
+        soft,
+        max_hop=nudge_hop,
+        force_flat=force_flat,
+        sticky_path=sticky_path,
+    )
+    if nudged.click is None:
+        return planned
+    click = (int(nudged.click[0]), int(nudged.click[1]))
+    if not _click_does_not_recede(start, click, goal_tile):
+        return planned
+    if tile_chebyshev(sx, sy, click[0], click[1]) <= int(PARTY_ALT_ARRIVE_TILES):
+        skip = _party_avoid_skip(blackboard)
+        skip.add(click)
+        _store_party_avoid_skip(blackboard, skip)
+    else:
+        _store_party_avoid_skip(blackboard, set())
+    return BodyClick(
+        guide=list(nudged.guide or planned.guide),
+        waypoint=nudged.waypoint or planned.waypoint,
+        click=click,
+        note="world_nav crowded, soft hop",
+    )
+
+
 def classify_ground_reclick(
     moving: bool | None,
     last_click_at: float,
@@ -1002,5 +1066,7 @@ __all__ = [
     "plan_avoidance_click",
     "plan_body_click",
     "refine_party_body_click",
+    "world_nav_crowded_nudge",
+    "WORLD_NAV_CROWDED_NUDGE_HOP",
     "travel_max_hop",
 ]

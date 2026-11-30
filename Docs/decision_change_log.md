@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — join_map world_nav: crowded soft hop
+
+Intent: Mage join_map A* was PLAN_OK, then stalled ~1s+ on party body ring filling the click window (`window has no safe click` / `party body nearby, no other area`). When party `world_nav` has a guide but no click, retry a short hop with living centers only (drop the player 8-ring for that nudge). Reverse asides stay rejected. Solo / non-world_nav / farm-search-loot unchanged.
+Shared: `world_nav_crowded_nudge`, `emit_travel_hop` (after refine). Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.
+Affects: party join_map / world_nav travel hops in crowded meets.
+Consent: user (`yes` after join_map stall diagnosis / soft-nudge plan).
+Result: `test_party_click_ring` crowded-nudge cases. Not run in the Windows game.
+
 ## 2026-11-29 — rally/join freeze: non-recede aside + arrive + unstick
 
 Intent: Leader at farm meet + member on rally WorldNav both froze. Strict “must close on waypoint” rejected equal-distance side steps; travel then IDLE’d forever on `body aside…` (unstick only ran for `window has no safe click`). WorldNav finish (1-tile) never called `mark_arrived` (rally band 7). Follow `player_beside` idled when a nearby player sat on the hop despite a far leader.
