@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-30 — responsible loot: primary on march + line soft-hop
+
+Intent: Responsible mage saw drops and side-F4 but almost never walked piles: formation `march go` blocked primary loot outside the focus-clear window; loot hops that planned a click then failed at execute (`click withheld reason=line`) re-emitted the same hop instead of soft-hopping; sticky adena on a blocked line starved swords in decide. Claim seat (`loot_own is False`) may primary-loot during hold/follow/march (OTHER still needs the window via claim_filter). Own-only still yields march go outside the window. Travel line-fail on an active loot approach sets `loot_click_failed` → clear hop, force centers-only soft hop; after 3 line fails abandon sticky so the next claimable pile (incl. non-adena) can win the same tick. Log `kind=loot` on the early loot return. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.
+Shared: `party_can_loot_now`, `PartyMemberManager.decide` loot bridge/`_log_kind_reason`, `tick_loot_item` (`loot_click_failed` / `loot_force_soft` / line-fail abandon), `try_party_hold_loot` fall-through after abandon + adena-prefer sort.
+Affects: party responsible/random primary loot during march/follow; crowded loot approach recovery.
+Consent: user (`okay, let's update` after loot root-cause / primary+soft-hop+items plan).
+Result: `test_party_loot` claim-seat march + `test_party_click_ring` line-fail soft. Not run in the Windows game.
+
 ## 2026-11-30 — party world_nav: centers-only bodies (no 8-ring)
 
 Intent: After talking-scroll land at a crowded inn, party `party_player_ring` (center+8) blocked travel plan/execute (`no safe click` / `click withheld reason=line`) for ~13s then unstick F12 TP. Soft nudge only helped when click was None; execute used the same ring. Use living centers only while `travel_purpose=world_nav` (join/schedule walks) for both plan and execute; keep the 8-ring for farm follow/search/loot. Failed ground clicks already drop the hop for replan. Solo unchanged.

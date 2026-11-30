@@ -1467,10 +1467,17 @@ class PartyMemberManager:
         ):
             from .loot import try_party_hold_loot
 
+            # Previous travel aim withheld the loot hop (often reason=line).
+            # Replan with centers-only soft hop instead of re-emitting the same.
+            bb = self._nav_blackboard
+            if bool(self.runtime.scratch.get("follow_click_failed")) and bool(
+                getattr(bb, "loot_approach_active", False)
+            ):
+                bb.scratch["loot_click_failed"] = True
             try:
                 loot_intent = try_party_hold_loot(
                     game_state,
-                    self._nav_blackboard,
+                    bb,
                     ownership_filter=bool(loot_own),
                     max_tiles=loot_max_tiles,
                     item_ok=loot_item_ok,
@@ -1480,9 +1487,9 @@ class PartyMemberManager:
                 _log.debug("party hold loot failed: %s", exc)
                 loot_intent = None
             if loot_intent is not None:
-                self.runtime.last_kind = "loot"
-                self.runtime.last_reason = str(
-                    getattr(loot_intent, "reason", "") or "loot"
+                self._log_kind_reason(
+                    "loot",
+                    str(getattr(loot_intent, "reason", "") or "loot"),
                 )
                 self.runtime.approach_goal = None
                 self._record_decision(loot_intent)

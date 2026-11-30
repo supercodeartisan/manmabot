@@ -249,11 +249,32 @@ def test_party_focus_clear_opens_window_without_local_farming() -> None:
         fighting_now=False,
         march_go=True,
     )
-    assert not party_can_loot_now(
+    # Claim seat: primary MINE/FREE walk during march between windows
+    # (OTHER still needs window via claim_filter).
+    assert party_can_loot_now(
         loot_own=False,
         designated_loot=False,
         window_open=False,
         kind="march",
+        approaching=False,
+        fighting_now=False,
+        march_go=True,
+    )
+    assert party_can_loot_now(
+        loot_own=False,
+        designated_loot=False,
+        window_open=False,
+        kind="follow",
+        approaching=False,
+        fighting_now=False,
+        march_go=True,
+    )
+    # Own-only still yields march go outside the window.
+    assert not party_can_loot_now(
+        loot_own=True,
+        designated_loot=False,
+        window_open=False,
+        kind="follow",
         approaching=False,
         fighting_now=False,
         march_go=True,

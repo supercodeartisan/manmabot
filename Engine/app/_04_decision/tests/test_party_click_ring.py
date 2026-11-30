@@ -405,6 +405,70 @@ def test_loot_crowded_soft_hop_uses_centers_only(monkeypatch) -> None:
     assert seen["max_hop"] == WORLD_NAV_CROWDED_NUDGE_HOP
 
 
+def test_loot_line_fail_nullifies_click_then_soft_hops(monkeypatch) -> None:
+    """Execute withheld reason=line: drop planned click, then centers-only soft."""
+    from types import SimpleNamespace
+
+    from app._04_decision.avoidance import (
+        BodyClick,
+        party_crowded_soft_hop,
+    )
+
+    ring_blocked = BodyClick(
+        guide=[(10, 10), (12, 10), (15, 10)],
+        waypoint=(15, 10),
+        click=(12, 10),
+        note="line is clear, click is the hop toward the waypoint",
+    )
+    # Same as loot_hop after loot_force_soft: clear click so soft hop runs.
+    forced = BodyClick(
+        guide=list(ring_blocked.guide),
+        waypoint=ring_blocked.waypoint,
+        click=None,
+        note="loot line failed, soft hop",
+    )
+    board = SimpleNamespace(scratch={"party_player_ring": True})
+    seen: dict = {}
+
+    def _plan(_terrain, _origin, _goal, bodies, **kw):
+        seen["bodies"] = set(bodies)
+        return BodyClick(
+            guide=list(forced.guide),
+            waypoint=forced.waypoint,
+            click=(11, 10),
+            note="soft",
+        )
+
+    monkeypatch.setattr("app._04_decision.avoidance.plan_body_click", _plan)
+    monkeypatch.setattr(
+        "app._04_decision.avoidance.collect_body_tiles",
+        lambda *_a, **_k: {(12, 10)},
+    )
+    monkeypatch.setattr(
+        "app._04_decision.avoidance.travel_max_hop",
+        lambda: 5,
+    )
+    assert party_crowded_soft_hop(
+        _Open(),
+        WorldOrigin(x=10, y=10),
+        (15, 10),
+        ring_blocked,
+        object(),
+        board,
+    ).click == (12, 10)  # soft hop no-ops when click already set
+    out = party_crowded_soft_hop(
+        _Open(),
+        WorldOrigin(x=10, y=10),
+        (15, 10),
+        forced,
+        object(),
+        board,
+        note="loot crowded, soft hop",
+    )
+    assert out.click == (11, 10)
+    assert seen["bodies"] == {(12, 10)}
+
+
 def test_world_nav_crowded_nudge_uses_centers_only(monkeypatch) -> None:
     from types import SimpleNamespace
 

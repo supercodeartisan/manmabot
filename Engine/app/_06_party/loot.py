@@ -281,26 +281,30 @@ def party_can_loot_now(
     """True when this tick may take a pile.
 
     A formation ``march`` / ``march go`` yields to loot while the post-fight
-    window is open (policy kind is often ``march``, not ``follow``). Outside
-    that window, ordinary loot still stops when the hop is due.
+    window is open (policy kind is often ``march``, not ``follow``). The
+    responsible/random claim seat (``loot_own is False``) may also walk
+    MINE/FREE during march between windows; OTHER still needs the window
+    via ``party_loot_claim_filter``. Own-only seats still stop on march go
+    outside the window.
     """
     if loot_own is None:
         return False
     if designated_loot and window_open:
         return True
     kind_s = str(kind or "")
+    if approaching or fighting_now:
+        return False
+    # Claim seat: primary walk during hold/follow/march, not only side F4.
+    if loot_own is False and kind_s in ("hold", "follow", "march"):
+        return True
     # Live member ticks use kind=march; march_go alone never reached this
     # when party_may_start_loot only allowed hold/follow.
     if (
         window_open
         and kind_s == "march"
-        and not approaching
-        and not fighting_now
     ):
         return True
     if not party_may_start_loot(kind, allowed=True):
-        return False
-    if approaching or fighting_now:
         return False
     if march_go and not window_open:
         return False
@@ -746,7 +750,10 @@ def try_party_hold_loot(
                 if intent is not None:
                     _tag_party_loot(intent)
                     return intent
-            return None
+            # Soft-skip / line abandon cleared sticky — try another pile now
+            # so a stuck adena hop does not starve swords this tick.
+            if blackboard.current_item_id is not None:
+                return None
 
     if walk_of is not None:
         from app._04_decision.combat_query import is_adena, list_lootable
@@ -789,7 +796,7 @@ def try_party_hold_loot(
             ownership_filter=ownership_filter,
         )
     else:
-        from app._04_decision.combat_query import list_lootable
+        from app._04_decision.combat_query import is_adena, list_lootable
 
         mine = [
             o
@@ -809,6 +816,7 @@ def try_party_hold_loot(
             min(
                 mine,
                 key=lambda o: (
+                    0 if is_adena(o) else 1,
                     tile_distance_from_player(o),
                     int(getattr(o, "track_id", 0)),
                 ),

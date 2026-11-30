@@ -22,6 +22,11 @@ from app._04_decision import player_mode as pm
 _SCRATCH_LOOT_CLICK_AT = "loot_approach_click_at"
 _SCRATCH_LOOT_STILL_TILE = "loot_pose_still_tile"
 _SCRATCH_LOOT_STILL_SINCE = "loot_pose_still_since"
+# Travel aim withheld the hop (party ring / line). Soft-hop then abandon.
+_SCRATCH_LOOT_CLICK_FAILED = "loot_click_failed"
+_SCRATCH_LOOT_FORCE_SOFT = "loot_force_soft"
+_SCRATCH_LOOT_LINE_FAILS = "loot_line_fails"
+_LOOT_LINE_FAIL_ABANDON = 3
 
 if TYPE_CHECKING:  # pragma: no cover
     from app._03_world import GameState
@@ -42,6 +47,8 @@ def clear_loot_hop(blackboard: "Blackboard") -> None:
     blackboard.scratch.pop(_SCRATCH_LOOT_CLICK_AT, None)
     blackboard.scratch.pop(_SCRATCH_LOOT_STILL_TILE, None)
     blackboard.scratch.pop(_SCRATCH_LOOT_STILL_SINCE, None)
+    blackboard.scratch.pop(_SCRATCH_LOOT_CLICK_FAILED, None)
+    blackboard.scratch.pop(_SCRATCH_LOOT_FORCE_SOFT, None)
     reset_unstick_tries(blackboard)
 
 
@@ -692,88 +699,109 @@ def tick_loot_item(
     if blackboard.loot_approach_active and blackboard.loot_approach_waypoint is not None:
         wp = blackboard.loot_approach_waypoint
         dest = blackboard.loot_approach_destination
-        hop_here = any(
-            _near_tile(tile, wp) for tile in _player_nav_tiles(origin, item)
-        )
-        if hop_here:
-            blackboard.loot_approach_active = False
-            blackboard.loot_approach_destination = None
-            blackboard.loot_approach_waypoint = None
-            if _in_pickup_range(origin, item, item_tile):
-                _emit_pickup(
-                    blackboard,
-                    item_id,
-                    mid_act=not fresh,
-                    reason="loot target nearby",
-                )
-                return Status.SUCCESS
-        elif dest is not None:
-            raw, moving = _loot_motion(blackboard, origin)
-            if _loot_click_still_open(
-                state,
-                origin,
-                wp,
-                terrain=get_terrain_map(),
-                moving=moving,
-                blackboard=blackboard,
-            ):
-                from app._04_decision.avoidance import classify_ground_reclick, log_ground_pause
-
-                if try_movement_unstick(
-                    blackboard,
-                    stuck=_approach_stuck(blackboard),
-                    action=ActionType.SEARCHING,
-                    reason="unstick nearby",
-                    priority=0.3,
-                    target_id=item_id,
-                    state=state,
-                    on_walk=lambda tile, hop: _emit_approach(
-                        blackboard,
-                        destination=hop,
-                        waypoint=tile,
-                        item_id=item_id,
-                        reason="unstick nearby",
-                        mid_act=False,
-                    ),
-                ):
-                    if blackboard.scratch.pop(SCRATCH_ESCAPED, None):
-                        clear_loot_hop(blackboard)
-                    return Status.SUCCESS
-                now = time.time()
-                clicked_at = float(blackboard.scratch.get(_SCRATCH_LOOT_CLICK_AT) or 0.0)
-                follow = classify_ground_reclick(
-                    moving,
-                    clicked_at,
-                    now=now,
-                )
-                if follow == "repeat":
-                    log_ground_pause(
-                        "loot",
-                        wp,
-                        raw,
-                        clicked_at,
-                        now,
-                        "walk onto item",
-                    )
-                _emit_approach(
-                    blackboard,
-                    destination=dest,
-                    waypoint=wp,
-                    item_id=item_id,
-                    reason="walk onto item",
-                    mid_act=follow != "repeat",
-                )
-                return Status.SUCCESS
+        # Execute withheld the hop (reason=line). Do not re-emit the same
+        # click — soft-hop next, or abandon after repeated line fails.
+        if blackboard.scratch.pop(_SCRATCH_LOOT_CLICK_FAILED, None):
             from app._04_decision.behaviors.unstick import note_confined_line_closed
 
             note_confined_line_closed(blackboard)
+            fails = int(blackboard.scratch.get(_SCRATCH_LOOT_LINE_FAILS) or 0) + 1
+            blackboard.scratch[_SCRATCH_LOOT_LINE_FAILS] = fails
+            blackboard.scratch[_SCRATCH_LOOT_FORCE_SOFT] = True
             blackboard.loot_approach_active = False
             blackboard.loot_approach_destination = None
             blackboard.loot_approach_waypoint = None
+            if fails >= _LOOT_LINE_FAIL_ABANDON:
+                abandon_loot_item(blackboard, item_id)
+                return Status.FAILURE
         else:
-            blackboard.loot_approach_active = False
-            blackboard.loot_approach_destination = None
-            blackboard.loot_approach_waypoint = None
+            hop_here = any(
+                _near_tile(tile, wp) for tile in _player_nav_tiles(origin, item)
+            )
+            if hop_here:
+                blackboard.loot_approach_active = False
+                blackboard.loot_approach_destination = None
+                blackboard.loot_approach_waypoint = None
+                if _in_pickup_range(origin, item, item_tile):
+                    _emit_pickup(
+                        blackboard,
+                        item_id,
+                        mid_act=not fresh,
+                        reason="loot target nearby",
+                    )
+                    return Status.SUCCESS
+            elif dest is not None:
+                raw, moving = _loot_motion(blackboard, origin)
+                if _loot_click_still_open(
+                    state,
+                    origin,
+                    wp,
+                    terrain=get_terrain_map(),
+                    moving=moving,
+                    blackboard=blackboard,
+                ):
+                    from app._04_decision.avoidance import (
+                        classify_ground_reclick,
+                        log_ground_pause,
+                    )
+
+                    if try_movement_unstick(
+                        blackboard,
+                        stuck=_approach_stuck(blackboard),
+                        action=ActionType.SEARCHING,
+                        reason="unstick nearby",
+                        priority=0.3,
+                        target_id=item_id,
+                        state=state,
+                        on_walk=lambda tile, hop: _emit_approach(
+                            blackboard,
+                            destination=hop,
+                            waypoint=tile,
+                            item_id=item_id,
+                            reason="unstick nearby",
+                            mid_act=False,
+                        ),
+                    ):
+                        if blackboard.scratch.pop(SCRATCH_ESCAPED, None):
+                            clear_loot_hop(blackboard)
+                        return Status.SUCCESS
+                    now = time.time()
+                    clicked_at = float(
+                        blackboard.scratch.get(_SCRATCH_LOOT_CLICK_AT) or 0.0
+                    )
+                    follow = classify_ground_reclick(
+                        moving,
+                        clicked_at,
+                        now=now,
+                    )
+                    if follow == "repeat":
+                        log_ground_pause(
+                            "loot",
+                            wp,
+                            raw,
+                            clicked_at,
+                            now,
+                            "walk onto item",
+                        )
+                    _emit_approach(
+                        blackboard,
+                        destination=dest,
+                        waypoint=wp,
+                        item_id=item_id,
+                        reason="walk onto item",
+                        mid_act=follow != "repeat",
+                    )
+                    return Status.SUCCESS
+                from app._04_decision.behaviors.unstick import note_confined_line_closed
+
+                note_confined_line_closed(blackboard)
+                blackboard.loot_approach_active = False
+                blackboard.loot_approach_destination = None
+                blackboard.loot_approach_waypoint = None
+            else:
+                blackboard.loot_approach_active = False
+                blackboard.loot_approach_destination = None
+                blackboard.loot_approach_waypoint = None
 
     # --- Walk onto the pile. Pickup stays a separate click once in range. ---
     if try_movement_unstick(
@@ -816,6 +844,7 @@ def tick_loot_item(
         return Status.SUCCESS
 
     from app._04_decision.avoidance import (
+        BodyClick,
         click_bodies,
         party_crowded_soft_hop,
         plan_body_click,
@@ -849,6 +878,16 @@ def tick_loot_item(
         blackboard,
         sticky_path=sticky,
     )
+    # Previous execute refused this hop (line). Drop the planned click so
+    # centers-only soft hop can inch past the party ring.
+    force_soft = bool(blackboard.scratch.pop(_SCRATCH_LOOT_FORCE_SOFT, None))
+    if force_soft and planned.click is not None and planned.guide:
+        planned = BodyClick(
+            guide=list(planned.guide),
+            waypoint=planned.waypoint,
+            click=None,
+            note="loot line failed, soft hop",
+        )
     if planned.click is None and planned.guide:
         planned = party_crowded_soft_hop(
             terrain,
@@ -977,6 +1016,7 @@ def tick_loot_item(
     dest = content
     if tile_chebyshev(waypoint[0], waypoint[1], item_tile[0], item_tile[1]) > 2:
         dest = _nudge_content_off_item(content, item)
+    blackboard.scratch[_SCRATCH_LOOT_LINE_FAILS] = 0
     _emit_approach(
         blackboard,
         destination=dest,
@@ -1002,6 +1042,7 @@ def begin_loot_item(
 
     clear_engage_state(blackboard)
     clear_loot_hop(blackboard)
+    blackboard.scratch.pop(_SCRATCH_LOOT_LINE_FAILS, None)
     _reset_stuck(blackboard)
     try:
         from app._03_world.merge.item_sight import format_item_sight_for_begin
