@@ -843,6 +843,38 @@ def plan_march_path_hop(
     )
     if hop is None:
         return idle("at_slot"), slot, "at_slot", None
+    # A refused exit/blocker click must not re-aim the same tile forever.
+    # Step past the failed hop along the shared line (or take a shorter nudge).
+    if click_failed and previous_hop is not None:
+        skip = (int(previous_hop[0]), int(previous_hop[1]))
+        if hop == skip or hop == me:
+            from .formation_march import full_progress, path_tile
+
+            here_full = full_progress(path, me, previous_progress)
+            skip_full = full_progress(path, skip, here_full)
+            alt = None
+            if here_full is not None and skip_full is not None:
+                end = (
+                    int(slot_full)
+                    if slot_full is not None
+                    else int(skip_full) + int(MARCH_CLICK_TILES)
+                )
+                # Prefer one step past the blocked tile toward the seat.
+                for full in range(int(skip_full) + 1, end + 1):
+                    tile = path_tile(path, full)
+                    if tile is None or tile == me or tile == skip:
+                        continue
+                    alt = tile
+                    break
+                if alt is None:
+                    for full in range(int(here_full) + 1, int(skip_full)):
+                        tile = path_tile(path, full)
+                        if tile is None or tile == me or tile == skip:
+                            continue
+                        alt = tile
+                        break
+            if alt is not None:
+                hop = alt
     # Grace against the polyline hop, not the lateral slot — a side goal
     # would fail follow_hop_still_closes every tick and re-click forever.
     if (

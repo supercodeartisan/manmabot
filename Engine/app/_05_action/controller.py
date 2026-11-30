@@ -808,6 +808,50 @@ class ActionExecutor:
             out.append(world_to_content(float(rx), float(ry)))
         return out
 
+    def _spell_blocks_ground_travel(self, *, intent_reason: str) -> bool:
+        """True when a party-list cast must not dump onto a ground hop.
+
+        After aim-miss we block one travel. While a circle is still up (or a
+        list cast is pending without a row click), clear it and skip the hop.
+        """
+        from app._05_action.cursor_verify import clear_spell_aim, cursor_is_spell_aim
+
+        pending = bool(getattr(self, "_party_list_cast_pending", False))
+        blocked = bool(getattr(self, "_block_travel_for_spell", False))
+        aiming = cursor_is_spell_aim(self)
+        if not pending and not blocked and not aiming:
+            return False
+        if aiming or pending:
+            clear_spell_aim(self, reason=f"travel-guard:{intent_reason or 'hop'}")
+            aiming = cursor_is_spell_aim(self)
+        if aiming or pending:
+            self.last_travel_click_failed = False
+            self.last_travel_cursor_stats = {
+                "ok": False,
+                "probes": 0,
+                "dialog_seen": 0,
+                "labels_seen": ["spell"],
+                "last_reject": "spell_aim_blocks_travel",
+                "intent_reason": intent_reason,
+            }
+            self._block_travel_for_spell = True
+            return True
+        # Cleared — consume the one-shot post-miss block.
+        self._block_travel_for_spell = False
+        self._party_list_cast_pending = False
+        if blocked:
+            self.last_travel_click_failed = False
+            self.last_travel_cursor_stats = {
+                "ok": False,
+                "probes": 0,
+                "dialog_seen": 0,
+                "labels_seen": [],
+                "last_reject": "spell_aim_settle",
+                "intent_reason": intent_reason,
+            }
+            return True
+        return False
+
     def _search(self, action: ActionIntent, bounds: WindowBounds) -> None:
         """Click a ground hop; require NORMAL cursor, else a small tile ring."""
         if action.destination is None:
@@ -817,7 +861,6 @@ class ActionExecutor:
             click_closed_door,
             sweep_click_closed_door,
             cancel_spell_aim,
-            cursor_is_spell_aim,
             travel_click,
         )
         from app._05_action.travel_click import (
@@ -833,6 +876,10 @@ class ActionExecutor:
         )
 
         refresh_live_doors(getattr(self._world, "last_print_state", None))
+
+        intent_reason = str(getattr(action, "reason", "") or "")
+        if self._spell_blocks_ground_travel(intent_reason=intent_reason):
+            return
 
         aimed = self._aim_ground_click(action)
         if aimed is False:
@@ -941,38 +988,26 @@ class ActionExecutor:
                     seen_labels.append(label)
                 if label == "dialog" or category is CursorCategory.DIALOG:
                     dialog_seen += 1
-            # Leftover cast circle: Esc, then a right-click if it remains.
+            # Leftover cast circle: clear, then wait a tick — do not ground-click
+            # on the same probe (CV can flip to NORMAL while the client still aims).
             if label.startswith("spell") or category is CursorCategory.SPELL:
                 if spell_cancels >= 3:
                     break
                 cancel_spell_aim(self, reason=f"travel:{intent_reason or 'hop'}")
                 spell_cancels += 1
                 probes += 1
-                if cursor_is_spell_aim(self):
-                    break
-                index -= 1
-                if travel_click(self, x, y):
-                    self.last_travel_click_relative = rel
-                    match = getattr(self, "last_cursor_match", None)
-                    label = str(getattr(match, "label", "") or "")
-                    self.last_travel_cursor_stats = {
-                        "ok": True,
-                        "probes": probes,
-                        "dialog_seen": dialog_seen,
-                        "labels_seen": seen_labels,
-                        "click_label": label,
-                        "door": door_state or door_note or "-",
-                        "intent_reason": intent_reason,
-                    }
-                    return
-                match = getattr(self, "last_cursor_match", None)
-                label = str(getattr(match, "label", "") or "")
-                category = getattr(match, "category", None)
-                if label:
-                    if label not in seen_labels:
-                        seen_labels.append(label)
-                    if label == "dialog" or category is CursorCategory.DIALOG:
-                        dialog_seen += 1
+                self._block_travel_for_spell = True
+                self.last_travel_click_failed = False
+                self.last_travel_cursor_stats = {
+                    "ok": False,
+                    "probes": probes,
+                    "dialog_seen": dialog_seen,
+                    "labels_seen": seen_labels,
+                    "last_reject": "spell_cleared_wait",
+                    "door": door_state or door_note or "-",
+                    "intent_reason": intent_reason,
+                }
+                return
             door_cursor = label == "door" or category is CursorCategory.DOOR
             if door_cursor:
                 door_note = door_state or "unknown"
@@ -1330,10 +1365,14 @@ class ActionExecutor:
             return
         from app._05_action.cursor_verify import wait_party_spell_aim
 
+        self._party_list_cast_pending = True
         if not wait_party_spell_aim(self, reason="heal"):
             from app._05_action.cursor_verify import clear_spell_aim
 
             clear_spell_aim(self, reason="heal aim missed")
+            self._party_list_cast_pending = False
+            # Do not dump the circle on a ground hop / body click.
+            self._block_travel_for_spell = True
             return
         screen_x = float(bounds.left) + int(cx)
         screen_y = float(bounds.top) + int(cy)
@@ -1348,6 +1387,8 @@ class ActionExecutor:
         )
         self.mouse.click(screen_x, screen_y, snap=True)
         self._party_list_click_at = time.time()
+        self._party_list_cast_pending = False
+        self._block_travel_for_spell = False
 
     def _buff(
         self,
@@ -1455,6 +1496,7 @@ class ActionExecutor:
         from app._05_action.cursor_verify import remember_spell_aim_key
 
         remember_spell_aim_key(self, key, box)
+        self._party_list_cast_pending = True
         if bounds is None or not bounds.valid:
             return True
         from app._05_action.cursor_verify import wait_party_spell_aim
@@ -1463,12 +1505,16 @@ class ActionExecutor:
             self,
             reason=str(getattr(intent, "reason", "") or "party buff"),
         ):
-            from app._05_action.cursor_verify import cancel_spell_aim
+            from app._05_action.cursor_verify import clear_spell_aim
 
-            cancel_spell_aim(
+            # Same as heal: clear the circle; never leave aim for a body/ground click.
+            clear_spell_aim(
                 self,
                 reason=str(getattr(intent, "reason", "") or "party buff"),
             )
+            self._party_list_cast_pending = False
+            # Skip the next travel once so a settle click cannot land the cast.
+            self._block_travel_for_spell = True
             return True
         screen_x = float(bounds.left) + int(cx)
         screen_y = float(bounds.top) + int(cy)
@@ -1481,6 +1527,8 @@ class ActionExecutor:
         )
         self.mouse.click(screen_x, screen_y, snap=True)
         self._party_list_click_at = time.time()
+        self._party_list_cast_pending = False
+        self._block_travel_for_spell = False
         return True
 
     def _party_list_recast_waiting(self, *, reason: str) -> bool:

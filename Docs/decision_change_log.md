@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — Party list aim: no ground dump; march skips blocked exit hop
+
+Intent: Mage buff/heal must land on the **left party list** row only. After `party list aim missed`, travel must not click the ground (that dumps the circle on a non-member). House exit follow stuck on `click_rejected`/`paralyzed` must step past the refused polyline tile instead of re-clicking it.
+Shared: `ActionExecutor._party_list_buff` / `_heal` (clear + `_block_travel_for_spell`), `_spell_blocks_ground_travel`, travel spell-clear returns without same-probe click; `plan_march_path_hop` + `PartyMemberManager._build_march` keep failed hop for skip-past. Login, retreat HP, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.
+Affects: party-list buff/heal settle; member formation march after a refused exit click.
+Consent: user (`yes` after list-target + exit plan).
+Result: unit tests for aim-miss travel block + march skip-past hop passed; party_list_press_hold suite OK. Not run in the Windows game.
+
 ## 2026-11-29 — party refine: keep forward hops; reject reverse asides
 
 Intent: Party `refine_party_body_click` treated any ≤1 hop as a stuck aside, so a clear door-front tile `(666,1248)` was blocked and replanned into the inn `(662,1250)`. Only an already-here `steps aside` click is refined; the alternate must close on the travel goal (no reverse pocket).

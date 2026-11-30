@@ -1113,6 +1113,29 @@ def test_member_ahead_of_trail_slot_does_not_walk_backward():
     assert intent.action is ActionType.IDLE
 
 
+def test_march_click_failed_steps_past_the_blocked_hop():
+    """Exit/blocker reject must not re-click the same polyline tile."""
+    from app._06_party.intents import plan_march_path_hop
+
+    tiles = [(10 + i, 10) for i in range(10)]
+    path = _march(tiles, cursor=8)
+    origin = SimpleNamespace(x=10, y=10)
+    blocked = (14, 10)
+    _intent, goal, detail, hop = plan_march_path_hop(
+        origin,
+        path,
+        (18, 10),
+        previous_progress=0,
+        previous_hop=blocked,
+        click_failed=True,
+    )
+    assert str(detail).startswith("march")
+    assert goal == (18, 10)
+    assert hop is not None
+    assert hop != blocked
+    assert hop[0] > blocked[0]
+
+
 def test_leaving_travel_clears_the_shared_path() -> None:
     """Farm/search after a walk must clear so members do not sit at_slot."""
     share = MarchShare()
