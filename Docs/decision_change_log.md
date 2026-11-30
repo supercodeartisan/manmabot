@@ -1,5 +1,6 @@
 # Decision change log
 
+<<<<<<< HEAD
 ## 2026-11-29 — body aside must close on the waypoint
 
 Intent: Party door exits turned around because body-avoid picked any clear hop, including reverse pockets (e.g. `(661,1255)` away from `(675,1247)`). `plan_avoidance_click` / `choose_body_click` now keep only asides that close on the interim waypoint; a reverse aside is blocked once and retried, else no click. Party refine also replans reverse asides at any distance, not only ≤1. Solo uses the same choose/plan path (safer); party ring unchanged.
@@ -7,6 +8,15 @@ Shared: `plan_avoidance_click`, `choose_body_click`, `refine_party_body_click`, 
 Affects: travel/search/loot hops when a body blocks the guide. Party ring still expands player tiles.
 Consent: user (`수정하라` after solo-vs-party / reverse-aside check).
 Result: `test_party_click_ring` (reject reverse aside). Not run in the Windows game.
+=======
+## 2026-11-29 — Party list aim: no ground dump; march skips blocked exit hop
+
+Intent: Mage buff/heal must land on the **left party list** row only. After `party list aim missed`, travel must not click the ground (that dumps the circle on a non-member). House exit follow stuck on `click_rejected`/`paralyzed` must step past the refused polyline tile instead of re-clicking it.
+Shared: `ActionExecutor._party_list_buff` / `_heal` (clear + `_block_travel_for_spell`), `_spell_blocks_ground_travel`, travel spell-clear returns without same-probe click; `plan_march_path_hop` + `PartyMemberManager._build_march` keep failed hop for skip-past. Login, retreat HP, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.
+Affects: party-list buff/heal settle; member formation march after a refused exit click.
+Consent: user (`yes` after list-target + exit plan).
+Result: unit tests for aim-miss travel block + march skip-past hop passed; party_list_press_hold suite OK. Not run in the Windows game.
+>>>>>>> 65ae2b2e464d7f01c1581af9cf1ff879045a3a96
 
 ## 2026-11-29 — party refine: keep forward hops; reject reverse asides
 

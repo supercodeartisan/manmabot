@@ -307,6 +307,23 @@ def test_party_list_buff_remembers_the_key_when_the_circle_is_late() -> None:
     assert handled is True
     assert executor._spell_aim_key == "f10"
     assert executor._spell_aim_box == 1
+    # Aim miss must block the next ground hop (list targeting only).
+    assert executor._block_travel_for_spell is True
+    assert executor._party_list_cast_pending is False
+
+
+def test_party_list_aim_miss_blocks_ground_travel_once() -> None:
+    executor = _executor()
+    executor._block_travel_for_spell = True
+    original_aim = cv.cursor_is_spell_aim
+    try:
+        cv.cursor_is_spell_aim = lambda *_args, **_kwargs: False  # type: ignore[assignment]
+        blocked = executor._spell_blocks_ground_travel(intent_reason="party_member:leader")
+    finally:
+        cv.cursor_is_spell_aim = original_aim  # type: ignore[assignment]
+    assert blocked is True
+    assert executor._block_travel_for_spell is False
+    assert executor.last_travel_click_failed is False
 
 
 def test_party_list_cast_waits_match_the_late_circle() -> None:

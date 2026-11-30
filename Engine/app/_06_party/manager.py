@@ -2644,6 +2644,8 @@ class PartyMemberManager:
                 self.runtime.follow_hop = None
                 self.runtime.follow_hop_at = 0.0
         rejected = bool(self.runtime.scratch.pop("follow_click_failed", None))
+        # Keep the refused tile for the planner so it can step past a blocker.
+        failed_hop = self.runtime.follow_hop if rejected else None
         if rejected:
             self.runtime.follow_hop = None
             self.runtime.follow_hop_at = 0.0
@@ -2657,7 +2659,7 @@ class PartyMemberManager:
             path,
             goal,
             previous_progress=self.runtime.scratch.get("march_progress"),
-            previous_hop=self.runtime.follow_hop,
+            previous_hop=failed_hop if rejected else self.runtime.follow_hop,
             hop_age_s=self._follow_hop_age(),
             click_failed=rejected,
             state=game_state,
