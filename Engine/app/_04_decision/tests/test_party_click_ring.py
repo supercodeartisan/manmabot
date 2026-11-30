@@ -125,7 +125,6 @@ def test_search_follow_drops_party_body_on_the_line(monkeypatch) -> None:
 
 
 def test_party_refine_clicks_other_area_when_aside_is_here(monkeypatch) -> None:
-    from app._03_world.space.world_coords import WorldOrigin
     from app._04_decision.avoidance import BodyClick, refine_party_body_click
 
     origin = WorldOrigin(x=10, y=10)
@@ -160,6 +159,63 @@ def test_party_refine_clicks_other_area_when_aside_is_here(monkeypatch) -> None:
     )
     assert alt.click == (12, 11)
     assert alt.note == "party body nearby, click other area"
+
+
+def test_party_refine_keeps_a_clear_one_tile_guide_hop() -> None:
+    """Door-front hop at dist=1 must not be treated as a stuck aside."""
+    from app._04_decision.avoidance import BodyClick, refine_party_body_click
+
+    planned = BodyClick(
+        guide=[(666, 1249), (666, 1248), (676, 1249)],
+        waypoint=(676, 1249),
+        click=(666, 1248),
+        note="line is clear, click is the hop toward the waypoint",
+    )
+    alt = refine_party_body_click(
+        _Open(),
+        WorldOrigin(x=666, y=1249),
+        (751, 1194),
+        {(666, 1247)},
+        planned,
+        _Board(True),
+    )
+    assert alt is planned
+    assert alt.click == (666, 1248)
+
+
+def test_party_refine_rejects_a_reverse_other_area(monkeypatch) -> None:
+    from app._04_decision.avoidance import BodyClick, refine_party_body_click
+
+    planned = BodyClick(
+        guide=[(666, 1249), (666, 1248), (676, 1249)],
+        waypoint=(676, 1249),
+        click=(665, 1250),
+        note="a body blocks the guide line, click steps aside",
+    )
+
+    def _reverse_plan(_terrain, _origin, _goal, bodies, **_kw):
+        assert (665, 1250) in bodies
+        return BodyClick(
+            guide=[(666, 1249), (665, 1250), (662, 1250)],
+            waypoint=(676, 1249),
+            click=(662, 1250),
+            note="a body blocks the guide line, click steps aside",
+        )
+
+    monkeypatch.setattr(
+        "app._04_decision.avoidance.plan_body_click",
+        _reverse_plan,
+    )
+    alt = refine_party_body_click(
+        _Open(),
+        WorldOrigin(x=666, y=1249),
+        (751, 1194),
+        {(666, 1248)},
+        planned,
+        _Board(True),
+    )
+    assert alt.click is None
+    assert alt.note == "party body nearby, no other area"
 
 
 def test_solo_refine_keeps_the_aside_click() -> None:

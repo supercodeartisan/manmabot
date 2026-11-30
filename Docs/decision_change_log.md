@@ -1,14 +1,13 @@
 # Decision change log
 
-<<<<<<< HEAD
-## 2026-11-28 — party: body on click line → other area immediately
+## 2026-11-29 — party refine: keep forward hops; reject reverse asides
 
-Intent: In party, a search/travel/loot hop that stepped aside next to a member kept re-clicking the same adjacent tile (arrive ≤1 → replan same aside) until confined teleport. Recognize a body-blocked / already-here aside immediately and click another area; search/loot follow use the same party player ring as travel so a member sprite on the line drops the hop at once.
-Shared: `refine_party_body_click`, search `_follow_body_click`, loot `_loot_click_still_open`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
-Affects: party search / travel / loot ground hops when a living player blocks or sits beside the aside. Solo centers-only clicks unchanged.
-Consent: user (`impl` — party must recognize body clicking immediately and click other area).
-Result: `test_party_click_ring` (search drop + refine other area + solo keep). Not run in the Windows game.
-=======
+Intent: Party `refine_party_body_click` treated any ≤1 hop as a stuck aside, so a clear door-front tile `(666,1248)` was blocked and replanned into the inn `(662,1250)`. Only an already-here `steps aside` click is refined; the alternate must close on the travel goal (no reverse pocket).
+Shared: `refine_party_body_click`, `_click_closes_on_goal`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party travel/search/loot body hops near doors and bodies. Solo unchanged.
+Consent: user (`fix it` after door U-turn diagnosis).
+Result: `test_party_click_ring` (keep clear 1-tile hop + reject reverse). Not run in the Windows game.
+
 ## 2026-11-29 — Release docs for second-laptop packing (pack-only)
 
 Intent: Handbook/playbook match current shop rerelease so another laptop can pack without tribal knowledge.
@@ -24,7 +23,14 @@ Shared: `incremental_release` (build CPython) + MMB2 `analysis_text.pack` rebuil
 Affects: customer portable packs / `.pyd`; party + some decision/move behavior as already consented in 11-28 entries.
 Consent: user approved rerelease plan (“yes”).
 Result: `build_id` `817c54c5-…`, CEK `4d6dcda5-…`, analysis_text 36 files, `verify_stage5` OK, Stage4 OK, portable `cryptography`/`rfc8785` OK, `signeddrv.sys` present, no plaintext analysis dll/csv.
->>>>>>> a5f79c1 (update handbook & documentation of release/pack to be the most updated version)
+
+## 2026-11-28 — party: body on click line → other area immediately
+
+Intent: In party, a search/travel/loot hop that stepped aside next to a member kept re-clicking the same adjacent tile (arrive ≤1 → replan same aside) until confined teleport. Recognize a body-blocked / already-here aside immediately and click another area; search/loot follow use the same party player ring as travel so a member sprite on the line drops the hop at once.
+Shared: `refine_party_body_click`, search `_follow_body_click`, loot `_loot_click_still_open`. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, and assist_leash_tiles were not changed.
+Affects: party search / travel / loot ground hops when a living player blocks or sits beside the aside. Solo centers-only clicks unchanged.
+Consent: user (`impl` — party must recognize body clicking immediately and click other area).
+Result: `test_party_click_ring` (search drop + refine other area + solo keep). Not run in the Windows game.
 
 ## 2026-11-28 — clear formation_path when walk ends; release stale at_slot
 

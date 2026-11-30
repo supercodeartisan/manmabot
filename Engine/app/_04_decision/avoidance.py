@@ -710,6 +710,17 @@ def _store_party_avoid_skip(
     scratch[_PARTY_AVOID_SKIP_KEY] = ordered
 
 
+def _click_closes_on_goal(
+    start: tuple[int, int],
+    click: tuple[int, int],
+    goal: tuple[int, int],
+) -> bool:
+    """True when ``click`` is strictly closer to ``goal`` than ``start``."""
+    return tile_chebyshev(click[0], click[1], goal[0], goal[1]) < tile_chebyshev(
+        start[0], start[1], goal[0], goal[1]
+    )
+
+
 def refine_party_body_click(
     terrain: TerrainMap,
     origin: WorldOrigin,
@@ -725,18 +736,28 @@ def refine_party_body_click(
     force_flat: bool = False,
     sticky_path: list[tuple[int, int]] | tuple[tuple[int, int], ...] | None = None,
 ) -> BodyClick:
-    """Party: if the hop is already beside the body, click another area now.
+    """Party: replace a stuck body-aside with another click toward the goal.
 
-    Solo returns ``planned`` unchanged. A distant hop clears the skip set.
-    An already-here aside is blocked and the hop is planned once more so
-    the same tile is not hammered until confined teleport.
+    Solo returns ``planned`` unchanged. A clear guide hop (even one tile
+    away) is left alone — that is a normal step through a door, not a
+    stuck aside. Only an already-here ``steps aside`` click is blocked and
+    replanned. The alternate must close on ``goal``; a reverse pocket
+    (e.g. back into an inn) is rejected so the body is not turned around.
     """
     if not _party_click_ring(blackboard) or planned.click is None:
         return planned
     sx, sy = int(origin.x), int(origin.y)
+    start = (sx, sy)
     click = (int(planned.click[0]), int(planned.click[1]))
-    if tile_chebyshev(sx, sy, click[0], click[1]) > int(PARTY_ALT_ARRIVE_TILES):
-        _store_party_avoid_skip(blackboard, set())
+    gx, gy = int(goal[0]), int(goal[1])
+    goal_tile = (gx, gy)
+    note = str(planned.note or "")
+    aside = "steps aside" in note
+    here = tile_chebyshev(sx, sy, click[0], click[1]) <= int(PARTY_ALT_ARRIVE_TILES)
+    if not aside or not here:
+        # Forward guide hop, or an aside still worth walking out.
+        if tile_chebyshev(sx, sy, click[0], click[1]) > int(PARTY_ALT_ARRIVE_TILES):
+            _store_party_avoid_skip(blackboard, set())
         return planned
     skip = _party_avoid_skip(blackboard)
     skip.add(click)
@@ -745,7 +766,7 @@ def refine_party_body_click(
     alt = plan_body_click(
         terrain,
         origin,
-        goal,
+        goal_tile,
         blocked,
         max_hop=max_hop,
         cluster=cluster,
@@ -762,7 +783,8 @@ def refine_party_body_click(
             note="party body nearby, no other area",
         )
     alt_click = (int(alt.click[0]), int(alt.click[1]))
-    if alt_click == click:
+    if alt_click == click or not _click_closes_on_goal(start, alt_click, goal_tile):
+        # Do not accept a reverse or same-tile "other area".
         return BodyClick(
             guide=list(alt.guide or planned.guide),
             waypoint=alt.waypoint or planned.waypoint,
@@ -772,8 +794,6 @@ def refine_party_body_click(
     if tile_chebyshev(sx, sy, alt_click[0], alt_click[1]) <= int(
         PARTY_ALT_ARRIVE_TILES
     ):
-        # Still beside us — keep it only when it is a different tile so the
-        # walk can leave the pocket; skip that tile next time if it sticks.
         skip.add(alt_click)
         _store_party_avoid_skip(blackboard, skip)
     else:
