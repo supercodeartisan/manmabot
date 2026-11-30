@@ -208,7 +208,43 @@ def test_choose_body_click_rejects_a_reverse_aside(monkeypatch) -> None:
         5,
     )
     assert click is None
-    assert "does not close" in note
+    assert "recedes" in note
+
+
+def test_choose_body_click_keeps_an_equal_distance_side_step(monkeypatch) -> None:
+    """Side step that does not recede from the waypoint must still click."""
+    from app._03_world.space.world_coords import WorldOrigin
+    from app._04_decision import avoidance as av
+
+    origin = WorldOrigin(x=10, y=10)
+    start = (10, 10)
+    wp = (20, 10)
+    guide = [start, (11, 10), (12, 10), wp]
+    # Same Chebyshev to wp as start (10): a lateral step around a body.
+    side = (10, 11)
+
+    def _side_aside(*_a, **_k):
+        return side
+
+    monkeypatch.setattr(av, "plan_avoidance_click", _side_aside)
+    monkeypatch.setattr(av, "_farthest_guide_click", lambda *_a, **_k: None)
+    monkeypatch.setattr(av, "_adjacent_guide_step", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        av,
+        "_click_allowed",
+        lambda *_a, **_k: True,
+    )
+    click, note = av.choose_body_click(
+        _Open(),
+        origin,
+        start,
+        guide,
+        wp,
+        {(11, 10)},
+        5,
+    )
+    assert click == side
+    assert "steps aside" in note
 
 
 def test_party_refine_rejects_a_reverse_other_area(monkeypatch) -> None:

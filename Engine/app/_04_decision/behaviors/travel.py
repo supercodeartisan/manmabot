@@ -944,9 +944,9 @@ def emit_travel_hop(
             if blocked_for >= float(PATROL_NO_CLICK_SKIP_S):
                 if skip_blocked_patrol_point(blackboard):
                     return True
-        elif planned.note == "window has no safe click":
-            # No forward tile. The same 5s unstick used by a stuck hop
-            # takes over; patrol still waits for its own skip above.
+        else:
+            # Body-aside reject / no safe click must not IDLE forever
+            # (rally WorldNav would freeze while the leader waits).
             _ticks, elapsed = _stuck_sample(blackboard)
             if try_movement_unstick(
                 blackboard,

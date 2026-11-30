@@ -442,7 +442,22 @@ def _plan_hop_to_goal(
             return idle("no_path"), None, "no_path"
     hop = waypoint if waypoint is not None else goal
     if _hop_on_player(state, origin, hop):
-        return idle("player_beside"), goal, "player_beside"
+        # A nearby player on the hop is not "already beside the leader".
+        # Pick another tile that still closes on the goal when one exists.
+        alt = _closing_hop_off_player(
+            origin,
+            goal,
+            hop,
+            state,
+            terrain,
+            limit=int(max_hop) if max_hop is not None else FOLLOW_CLICK_TILES,
+        )
+        if alt is None:
+            return idle("player_beside"), goal, "player_beside"
+        hop = alt
+        from app._04_decision.pathfinding import waypoint_to_content
+
+        dest = waypoint_to_content(hop, origin)
     intent = ActionIntent(
         action=ActionType.TRAVELING,
         destination=dest,
@@ -539,7 +554,16 @@ def plan_field_follow(
         extended = follow_extend_hop((ox, oy), previous_hop, goal, kind="field")
         if extended is not None and _follow_hop_clickable(origin, extended):
             if _hop_on_player(state, origin, extended):
-                return idle("player_beside"), goal, "player_beside", None
+                extended = _closing_hop_off_player(
+                    origin,
+                    goal,
+                    extended,
+                    state,
+                    field.terrain,
+                    limit=FOLLOW_CLICK_TILES,
+                )
+                if extended is None or not _follow_hop_clickable(origin, extended):
+                    return idle("player_beside"), goal, "player_beside", None
             return _emit_follow_hop(origin, extended, goal, "field")
         return (
             idle("follow_in_transit"),
@@ -556,7 +580,16 @@ def plan_field_follow(
     if hop is None:
         return None
     if _hop_on_player(state, origin, hop):
-        return idle("player_beside"), goal, "player_beside", None
+        hop = _closing_hop_off_player(
+            origin,
+            goal,
+            hop,
+            state,
+            field.terrain,
+            limit=min(_travel_max_hop(), FOLLOW_CLICK_TILES),
+        )
+        if hop is None:
+            return idle("player_beside"), goal, "player_beside", None
     intent = ActionIntent(
         action=ActionType.TRAVELING,
         destination=waypoint_to_content(hop, origin),

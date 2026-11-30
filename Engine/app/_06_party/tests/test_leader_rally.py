@@ -368,6 +368,45 @@ def test_member_rally_plans_scroll_or_teleport_to_the_meet_tile(monkeypatch):
     member_orders.clear()
 
 
+def test_member_rally_marks_arrived_when_world_nav_finishes(monkeypatch):
+    """WorldNav arrive (1 tile) still reports rally arrival (band is 7)."""
+    from app._02_state.enums import ActionType
+    from app._06_party.comms.orders import member_orders, rally_message
+    from app._06_party.manager import PartyMemberManager
+
+    class _Pose:
+        map_id = 4
+        x = 10
+        y = 10
+
+    class _Nav:
+        def clear(self):
+            self.cleared = True
+
+        def tick(self, _state, _board, **_kwargs):
+            return SimpleNamespace(
+                action=ActionType.IDLE,
+                reason="party_member:join_map_arrived",
+            )
+
+    monkeypatch.setattr(
+        "app._04_decision.world_nav.session.live_pose_from_state",
+        lambda _state: _Pose(),
+    )
+    member_orders.clear()
+    # Farther than ARRIVE_TILES=7 so near() alone would not mark.
+    member_orders.gather = rally_message(stage="start", map_id=4, x=100, y=100)
+    manager = PartyMemberManager()
+    nav = _Nav()
+    manager._join_nav = nav
+    assert manager._maybe_hunt_gather(object(), dead=False) is None
+    assert member_orders.arrived is True
+    assert getattr(nav, "cleared", False) is True
+    assert manager.runtime.last_kind == "hold"
+    assert "arrived" in str(manager.runtime.last_reason)
+    member_orders.clear()
+
+
 if __name__ == "__main__":
     test_walk_only_plan_meets_at_the_current_tile()
     test_teleport_plan_stands_on_the_landing_after_the_teleport()

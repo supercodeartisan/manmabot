@@ -1920,6 +1920,22 @@ class PartyMemberManager:
             return True
         return bool(str(self.runtime.leader_target_name or "").strip())
 
+    def _log_kind_reason(self, kind: str, reason: str) -> None:
+        """INFO once when gather/decide kind+reason changes (early returns too)."""
+        self.runtime.last_kind = kind
+        self.runtime.last_reason = reason
+        prev = self.runtime.scratch.get("_party_log_kind_reason")
+        cur = (str(kind or ""), str(reason or ""))
+        if prev == cur:
+            return
+        self.runtime.scratch["_party_log_kind_reason"] = cur
+        _log.info(
+            "tick=%s kind=%s reason=%s",
+            self.runtime.tick,
+            kind or "—",
+            reason or "—",
+        )
+
     def _maybe_hunt_gather(self, game_state: Any, *, dead: bool) -> Any:
         """World-nav to the leader's meet tile unless combat is already happening.
 
@@ -1948,8 +1964,7 @@ class PartyMemberManager:
         if pose is not None and member_orders.near(pose.map_id, pose.x, pose.y):
             member_orders.mark_arrived()
             self._join_nav.clear()
-            self.runtime.last_kind = "hold"
-            self.runtime.last_reason = f"{rally_reason}_arrived"
+            self._log_kind_reason("hold", f"{rally_reason}_arrived")
             return None
         if self._rally_yields_to_combat():
             prev = self.runtime.scratch.get("_rally_yield")
@@ -1982,12 +1997,21 @@ class PartyMemberManager:
         from .intents import idle
         from .party_sync import _CLICKS, click_name, hold_special_move
 
+        why = str(getattr(intent, "reason", "") or "")
+        # WorldNav ARRIVE is 1 tile; rally band is 7. Finishing the walk
+        # still counts as arrival so the leader is not left waiting forever.
+        if "join_map_arrived" in why:
+            member_orders.mark_arrived()
+            self._join_nav.clear()
+            self._log_kind_reason("hold", f"{rally_reason}_arrived")
+            self._record_decision(intent)
+            return None
         if click_name(intent) in _CLICKS and hold_special_move(
             order, self.runtime.scratch.get("rally_special"), before
         ):
             held = idle(f"{rally_reason}_wait_land")
-            self.runtime.last_kind = "join_map"
-            self.runtime.last_reason = str(getattr(held, "reason", "") or "")
+            held_why = str(getattr(held, "reason", "") or "")
+            self._log_kind_reason("join_map", held_why)
             self._record_decision(held)
             return held
         if click_name(intent) in _CLICKS:
@@ -1995,8 +2019,7 @@ class PartyMemberManager:
                 "dest": (map_id, dest_x, dest_y),
                 "step": step_before,
             }
-        self.runtime.last_kind = "join_map"
-        self.runtime.last_reason = str(getattr(intent, "reason", "") or rally_reason)
+        self._log_kind_reason("join_map", why or rally_reason)
         self.runtime.chasing = False
         self._record_decision(intent)
         return intent
