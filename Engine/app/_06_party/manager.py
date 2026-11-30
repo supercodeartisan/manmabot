@@ -1726,6 +1726,10 @@ class PartyMemberManager:
                         hop_age_s=self._follow_hop_age(),
                         state=game_state,
                         walk_steps=leader_walk_dist,
+                        leader_moved=bool(
+                            self.runtime.scratch.get("leader_stepped")
+                        ),
+                        stop_tiles=max(0, int(cfg.stop_tiles)),
                     )
                 except Exception as exc:
                     _log.debug("party leader hop failed: %s", exc)

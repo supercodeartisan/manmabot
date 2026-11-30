@@ -124,15 +124,25 @@ def test_catch_up_keeps_potion_heal_and_defend():
     assert decide_policy(_policy(need_buff=True, **common)).kind is not MemberKind.BUFF
 
 
-def test_a_leader_step_keeps_a_hop_that_still_closes():
+def test_a_leader_step_outside_stop_drops_a_closing_hop():
     assert hold_follow_click(
         (0, 0), (5, 0), (2, 0), body_moving=True, leader_moved=False
     )
-    assert hold_follow_click(
+    # Leader stepped while the member is still outside stop_tiles: replan.
+    assert not hold_follow_click(
         (0, 0), (6, 0), (2, 0), body_moving=True, leader_moved=True
     )
     assert not hold_follow_click(
         (0, 0), (0, 6), (2, 0), body_moving=True, leader_moved=True
+    )
+    # gap == stop_tiles: do not force a replan; keep a hop that still closes.
+    assert hold_follow_click(
+        (0, 0),
+        (3, 0),
+        (2, 0),
+        body_moving=True,
+        leader_moved=True,
+        stop_tiles=3,
     )
 
 
@@ -219,10 +229,49 @@ def test_a_moving_hop_that_still_aims_at_the_leader_is_not_clicked_again(monkeyp
         click_failed=False,
         hop_age_s=2.0,
         walk_steps=8,
+        leader_moved=False,
     )
     assert detail == "follow_in_transit"
     assert hop == (2, 0)
     assert goal == (8, 0)
+
+
+def test_a_leader_step_replans_a_moving_chase_hop(monkeypatch):
+    from app._06_party import intents
+
+    class _Origin:
+        x = 0
+        y = 0
+
+    seen = {}
+
+    def _plan(*_args, **kwargs):
+        seen["max_hop"] = kwargs.get("max_hop")
+        return (5, 0), [(5, 0)], (5, 0)
+
+    monkeypatch.setattr(intents, "_body_moving", lambda: True)
+    monkeypatch.setattr(
+        "app._04_decision.pathfinding.plan_travel_click",
+        _plan,
+    )
+    monkeypatch.setattr(
+        "app._04_decision.nav_config.get_terrain_map",
+        lambda: object(),
+    )
+    _intent, goal, detail, hop = intents.plan_leader_hop(
+        _Origin(),
+        (10, 0),
+        previous_hop=(2, 0),
+        click_failed=False,
+        hop_age_s=0.2,
+        walk_steps=10,
+        leader_moved=True,
+        stop_tiles=2,
+    )
+    assert detail == "leader hop 5,0 → 10,0"
+    assert hop == (5, 0)
+    assert goal == (10, 0)
+    assert int(seen["max_hop"]) == 5
 
 
 def test_a_turn_clicks_once_at_the_live_distance(monkeypatch):

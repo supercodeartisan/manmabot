@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — member follow: replan hop when leader steps
+
+Intent: While chasing, member held `follow_in_transit` on a short 2/5-tile hop until it finished, so the leader kept walking and the member looked frozen between clicks. When `leader_stepped` and walk is still outside `stop_tiles`, drop the pending hop and click toward the live leader. Leader side, click lengths (2/5), stop_tiles, assist, march unchanged.
+Shared: `hold_follow_click`, `plan_leader_hop`, `PartyMemberManager` leader-hop call (`leader_stepped` / `stop_tiles`).
+Affects: party member close follow while the leader is moving.
+Consent: user (`fix` after member-only in_transit plan).
+Result: `test_close_follow` leader-step replan. Not run in the Windows game.
+
 ## 2026-11-29 — mage: no off-client travel aim; party-list heal aim wait
 
 Intent: Mage travel/march projected hops past the visible client (UV outside 0..1), so the mouse left the game HWND / hit chrome and failed with score~0.71. Party-list heal often missed aim at 1.5s then cancelled a late circle, so only every other press clicked the list. Reject out-of-client content UV before `travel_click` moves the mouse; fix `game_to_screen` so mixed UV>(1) is not treated as desktop (1,0). Raise party-list aim wait 1.5→2.5s and add 0.8s late-circle grace before miss/cancel. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles, follow hold band unchanged.

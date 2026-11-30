@@ -357,20 +357,24 @@ def hold_follow_click(
     *,
     body_moving: bool,
     leader_moved: bool,
+    stop_tiles: int = 2,
 ) -> bool:
     """Keep a moving hop that still closes on this read's slot.
 
-    A leader step refreshes the slot and does not, by itself, replace the
-    click. A hop that no longer closes, or that is already the next tile,
-    clicks again.
+    When the leader stepped and the member is still outside ``stop_tiles``,
+    drop the hop so the next click aims at the live leader tile. A hop that
+    no longer closes, or that is already the next tile, also clicks again.
     """
-    del leader_moved
     if not body_moving or hop is None:
         return False
     mx, my = int(member[0]), int(member[1])
     hx, hy = int(hop[0]), int(hop[1])
     if max(abs(hx - mx), abs(hy - my)) <= 1:
         return False
+    if leader_moved:
+        gap = max(abs(int(slot[0]) - mx), abs(int(slot[1]) - my))
+        if gap > max(0, int(stop_tiles)):
+            return False
     return follow_hop_still_closes(member, slot, hop)
 
 

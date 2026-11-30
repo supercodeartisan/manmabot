@@ -634,36 +634,45 @@ def plan_leader_hop(
     hop_age_s: Optional[float] = None,
     state: Any = None,
     walk_steps: Optional[int] = None,
+    leader_moved: bool = False,
+    stop_tiles: int = 2,
 ) -> tuple[Any, Optional[tuple[int, int]], str, Optional[tuple[int, int]]]:
     """Click toward the leader. The leader tile itself is not a click.
 
     A new click is five tiles when the live walk is six or more, and two
     tiles when it is closer. A click that still aims at the leader and is
-    more than one tile ahead is kept until that walk finishes; the distance
-    is read again only for the next click. A click that no longer aims at
-    the leader is replaced once, at the length for the distance now.
-    Before the body is moving, the same hop is not clicked again. A failed
-    travel click clicks again. A hop that is still not a walk after
-    ``FOLLOW_HOP_START_S`` is dropped and clicked anew. When that new click
-    is the same tile and the body is still standing, a different tile that
-    is closer to the leader is used, out to the same 2- or 5-tile length.
-    When every closer line steps on a living body, the click steps sideways
-    on the leader's side instead of standing.
+    more than one tile ahead is kept until that walk finishes, unless the
+    leader stepped while the member is still outside ``stop_tiles`` — then
+    the live distance is used for a new click. A click that no longer aims
+    at the leader is replaced once, at the length for the distance now.
+    Before the body is moving, the same hop is not clicked again (unless
+    the leader stepped outside the stop band). A failed travel click clicks
+    again. A hop that is still not a walk after ``FOLLOW_HOP_START_S`` is
+    dropped and clicked anew. When that new click is the same tile and the
+    body is still standing, a different tile that is closer to the leader
+    is used, out to the same 2- or 5-tile length. When every closer line
+    steps on a living body, the click steps sideways on the leader's side
+    instead of standing.
     """
     ox, oy = int(origin.x), int(origin.y)
     goal = (int(leader[0]), int(leader[1]))
+    stop = max(0, int(stop_tiles))
     if leader_hop_pending((ox, oy), previous_hop, click_failed=click_failed):
         assert previous_hop is not None
+        gap = _gap((ox, oy), goal)
+        measured = gap if walk_steps is None else max(gap, int(walk_steps))
+        chase_refresh = bool(leader_moved) and measured > stop
         if not _body_moving():
             age = None if hop_age_s is None else float(hop_age_s)
-            if age is None or age < FOLLOW_HOP_START_S:
+            if not chase_refresh and (age is None or age < FOLLOW_HOP_START_S):
                 return idle("follow_in_transit"), goal, "follow_in_transit", previous_hop
         elif hold_follow_click(
             (ox, oy),
             goal,
             previous_hop,
             body_moving=True,
-            leader_moved=False,
+            leader_moved=bool(leader_moved),
+            stop_tiles=stop,
         ):
             return (
                 idle("follow_in_transit"),
