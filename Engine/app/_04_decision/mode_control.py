@@ -630,6 +630,9 @@ def finish_retreat(blackboard: "Blackboard") -> None:
     from app._04_decision.behaviors.travel import clear_travel
 
     clear_travel(blackboard)
+    # Party leader may have locked walk-only after rally. A town/safe return
+    # needs talking scroll and teleporters again.
+    blackboard.scratch.pop("party_rally_walk_only", None)
 
     # Post-respawn recover finished: re-enter the farm via world nav (not
     # farm-from-spawn). Clear the legacy farming-column spellbook arm too.

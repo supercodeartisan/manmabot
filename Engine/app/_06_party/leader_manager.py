@@ -82,8 +82,13 @@ class PartyLeaderManager:
         scratch["party_rally_wait"] = False
         # After the stand, a new party route walks. Scroll and NPC teleport
         # already ran to reach that stand. Inside the farm, later marks may
-        # scroll again.
-        if (
+        # scroll again. A safe-zone / mother-tree return must not keep that
+        # walk-only lock — it needs talking scroll and teleporters.
+        retreat_return = self._retreat_return_pending(scratch)
+        had_walk_only = bool(scratch.get("party_rally_walk_only"))
+        if retreat_return:
+            scratch.pop("party_rally_walk_only", None)
+        elif (
             rally is not None
             and bool(getattr(rally, "stood", False))
             and bool(getattr(rally, "done", False))
@@ -92,6 +97,7 @@ class PartyLeaderManager:
                 scratch.pop("party_rally_walk_only", None)
             else:
                 scratch["party_rally_walk_only"] = True
+                had_walk_only = True
         scratch.pop("routine_cursor", None)
         scratch["party_point_arrival"] = self._on_point_arrival
         # Arrived turret stays the hunt. A step outside the 5×5 walks back
@@ -115,6 +121,10 @@ class PartyLeaderManager:
                 schedule.note_plan_stage(now, running=False, at_point=False)
             self._mount(blackboard, row)
             return
+        # Only a walk-only schedule trip blocks scroll/TP. A normal
+        # party_schedule already in flight stays (legacy rows).
+        if retreat_return and had_walk_only:
+            self._drop_schedule_walk_only(scratch)
         if not point_held and self._travel_active(scratch):
             if (
                 not self._release_stale_party_walk(scratch, pose)
@@ -194,7 +204,38 @@ class PartyLeaderManager:
         schedule.note_inside(now, False)
         schedule.note_mark(now, False)
         scratch.pop("party_farm_sticky", None)
+        # finish_retreat already asked for post_retreat world-nav (scroll/TP).
+        # Do not replace it with a walk-only party_schedule hop from town.
+        if self._retreat_return_pending(scratch):
+            scratch.pop("party_rally_walk_only", None)
+            if had_walk_only:
+                self._drop_schedule_walk_only(scratch)
+            if not self._travel_active(scratch):
+                return
         self._arm_travel(blackboard, world, pose)
+
+    @staticmethod
+    def _retreat_return_pending(scratch: dict) -> bool:
+        """True while finish_retreat is returning to the hunt via world-nav."""
+        need = str(scratch.get("need_world_nav") or "")
+        if need in ("post_retreat", "post_respawn"):
+            return True
+        session = scratch.get("world_nav_session")
+        reason = str(getattr(session, "reason", "") or "")
+        return reason in ("post_retreat", "post_respawn")
+
+    @staticmethod
+    def _drop_schedule_walk_only(scratch: dict) -> None:
+        """Drop a party_schedule walk so post_retreat can arm with scroll/TP.
+
+        Keeps ``need_world_nav`` (unlike ``_drop_open_travel``).
+        """
+        session = scratch.get("world_nav_session")
+        if session is None:
+            return
+        if str(getattr(session, "reason", "") or "") != "party_schedule":
+            return
+        scratch.pop("world_nav_session", None)
 
     def _rally_walk_pending(self, rally: Any, row: dict[str, Any], pose: Any) -> bool:
         """Start-rally still owes the walk that reveals the meet tile."""
@@ -681,7 +722,13 @@ class PartyLeaderManager:
             adena = current_adena(world)
         except Exception:
             adena = None
-        walk_only = bool(scratch.get("party_rally_walk_only"))
+        # Safe-zone / mother-tree return must scroll or TP. Walk-only is only
+        # for short hops after the rally already used a teleporter once.
+        if self._retreat_return_pending(scratch):
+            scratch.pop("party_rally_walk_only", None)
+            walk_only = False
+        else:
+            walk_only = bool(scratch.get("party_rally_walk_only"))
         ok = session.begin(
             pose,
             goal,

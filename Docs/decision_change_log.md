@@ -1,5 +1,13 @@
 # Decision change log
 
+## 2026-11-29 — leader post-safe return uses world-nav scroll/TP
+
+Intent: After HP safe-zone recover, `finish_retreat` arms `post_retreat` world-nav, but party leader then set `party_rally_walk_only` (rally already done, outside farm) and `_arm_travel` replaced that return with a walk-only `party_schedule` (no talking scroll / NPC TP). Leader looked stuck walking from town.
+Shared: `PartyLeaderManager.prepare` / `_arm_travel` / `_retreat_return_pending` / `_drop_schedule_walk_only`; `finish_retreat` clears `party_rally_walk_only`. Login, combat radii, approach/assist tiles unchanged. Dungeon-plan still drops conflicting `post_retreat` when already on the plan map.
+Affects: party leader return to the previous farm after safe zone / mother tree / post_respawn.
+Consent: user (`first fix leader return to farm area after return to safe zone`).
+Result: `test_leader_routine` post_retreat defer + scroll arm. Not run in the Windows game.
+
 ## 2026-11-29 — march yields to loot window; stuck hop skip-past
 
 Intent: Mage still never looted while `kind=march` (focus clear opened the window but `party_can_loot_now` only allowed hold/follow). Allow loot when `window_open` and kind is `march`. Periodic ~1s “stops” were the same march hop re-clicked after `FOLLOW_HOP_START_S` with no walk — treat that like a refused hop and skip past along the polyline. Login, retreat, ENGAGE/CHASE/TURRET radii, approach_tiles, assist_leash_tiles unchanged.

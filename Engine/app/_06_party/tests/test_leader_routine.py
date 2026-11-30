@@ -1285,6 +1285,108 @@ def test_after_the_rally_stand_a_new_route_walks() -> None:
     assert seen["use_npc_teleporters"] is False
 
 
+def test_post_retreat_keeps_scroll_return_not_walk_only(monkeypatch) -> None:
+    """Safe-zone finish_retreat must not be replaced by walk-only party_schedule."""
+    from types import SimpleNamespace
+
+    from app._04_decision.player_mode import PlayerMode
+
+    decision = _Decision()
+    manager = PartyLeaderManager(decision)
+    manager.arm(
+        [
+            {
+                "map_id": "mainland",
+                "areas": [
+                    {
+                        "name": "area_1",
+                        "shape": "area",
+                        "x0": 590,
+                        "y0": 1034,
+                        "x1": 777,
+                        "y1": 1162,
+                    }
+                ],
+                "selected_farms": ["area_1"],
+            }
+        ]
+    )
+    board = decision.blackboard
+    board.player_mode = PlayerMode.WORLD_NAV
+    board.scratch["need_world_nav"] = "post_retreat"
+    board.scratch["party_rally_walk_only"] = True
+    board.scratch["world_nav_session"] = SimpleNamespace(
+        reason="party_schedule", phase="walk", plan=None
+    )
+    armed: list[int] = []
+    manager._arm_travel = lambda *a, **k: armed.append(1)  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        "app._04_decision.world_nav.session.live_pose_from_state",
+        lambda _w: SimpleNamespace(map_id=4, x=33000, y=32700),
+    )
+    manager.prepare(
+        object(),
+        rally=SimpleNamespace(stood=True, done=True, state="done", meet=None),
+    )
+    assert board.scratch.get("need_world_nav") == "post_retreat"
+    assert "party_rally_walk_only" not in board.scratch
+    # Walk-only schedule trip is dropped so hooks can arm scroll/TP return.
+    assert board.scratch.get("world_nav_session") is None
+    assert armed == []
+
+
+def test_arm_travel_allows_scroll_during_post_retreat(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app._04_decision.world_nav.session as nav_session
+
+    decision = _Decision()
+    manager = PartyLeaderManager(decision)
+    manager.arm(
+        [
+            {
+                "map_id": "mainland",
+                "areas": [
+                    {
+                        "name": "area_1",
+                        "shape": "area",
+                        "x0": 590,
+                        "y0": 1034,
+                        "x1": 777,
+                        "y1": 1162,
+                    }
+                ],
+                "selected_farms": ["area_1"],
+            }
+        ]
+    )
+    seen: dict = {}
+
+    class _Session:
+        plan = SimpleNamespace(steps=[1])
+        error = ""
+
+        def begin(self, pose, goal, **kwargs):
+            seen.update(kwargs)
+            return True
+
+    monkeypatch.setattr(nav_session, "WorldNavSession", _Session)
+    monkeypatch.setattr(
+        "app._04_decision.talking_scroll.talking_scroll_available",
+        lambda: True,
+    )
+    decision.blackboard.scratch["need_world_nav"] = "post_retreat"
+    decision.blackboard.scratch["party_rally_walk_only"] = True
+    manager._arm_travel(
+        decision.blackboard,
+        object(),
+        SimpleNamespace(map_id=4, x=33000, y=32700),
+    )
+    assert seen.get("has_talking_scroll") is True
+    assert seen.get("use_npc_teleporters") is True
+    assert "party_rally_walk_only" not in decision.blackboard.scratch
+
+
 def test_party_does_not_arm_while_a_scroll_landing_is_open() -> None:
     from types import SimpleNamespace
 
